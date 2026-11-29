@@ -157,6 +157,8 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="assets/pricing/panel.css?v=4">
 <script src="assets/pricing/panel.js?v=4"></script>
+<link rel="stylesheet" href="assets/llama/panel.css?v=1">
+<script src="assets/llama/panel.js?v=1"></script>
 
 <link rel="icon" href="/admin-icon.svg" type="image/svg+xml">
 <link rel="icon" href="https://orlandocustomtees.com/assets/images/favicon-32.png" sizes="32x32" type="image/png">
@@ -224,6 +226,7 @@ const pages=[
 {id:"estimates",label:"Estimates & pedidos",icon:"▤"},
 {id:"inbox",label:"Solicitações do site",icon:"✉"},
 {id:"messages",label:"Mensagens de clientes",icon:"✉"},
+{id:"llama",label:"Sr. Lhama · Atendimento",icon:"✦"},
 {id:"hours",label:"Jornada & tickets",icon:"◷"},
 {id:"production",label:"Produção & compras",icon:"▣"},
 {id:"customers",label:"Clientes",icon:"♧"},
@@ -248,6 +251,7 @@ const client=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY,{aut
 let currentUser=null,profile=null;
 const safe=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const moduleDesc={
+llama:["Sr. Lhama · Atendimento","Histórico de conversas, encaminhamentos humanos e limites da IA.","Acesso restrito ao administrador."],
 pricing:["OCT Smart Pricing","Simulador de custo e margem para uso administrativo.","Acesso restrito ao administrador."],
 messages:["Mensagens de clientes","Conversa por solicitação do website.","Mensagens do portal registradas no Supabase; respostas por e-mail não estão sincronizadas."],
 suppliers:["Fornecedores DTF","Cadastro e ajustes comerciais dos fornecedores.","Gerencie os fornecedores usando dados importados do sistema original."],
@@ -1311,7 +1315,7 @@ async function renderOctOverview(){
 }
 function nav(){
  const mark=p=>'<button type="button" class="nav-btn" data-page="'+p.id+'" '+(p.id==="overview"?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+p.icon+'</span>'+safe(p.label)+'</button>';
- const primary=["overview","inbox","estimates","messages","hours","production","customers","catalog","pricing","suppliers","finance","team","settings"];
+ const primary=["overview","inbox","estimates","messages","llama","hours","production","customers","catalog","pricing","suppliers","finance","team","settings"];
  const extra=pages.filter(p=>!primary.includes(p.id));
  const desktop=document.getElementById("desktopNav");
  desktop.innerHTML='<div style="color:#a1acbb;font-size:10px;letter-spacing:1.5px;padding:5px 12px">GESTÃO COMERCIAL</div>'+
@@ -1482,6 +1486,7 @@ async function showEditor(page,existing){
 }
 async function loadReadOnlyData(pageId){
  const revision=++loadRevision;
+ if(pageId==="llama"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTLlama(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
  if(pageId==="pricing"){if(profile?.role==="admin")window.showOCTPricing(document.querySelector("#content .placeholder"),client);return;}
  if(pageId==="messages"){showMessagesAdmin();return;}
  if(pageId==="catalog"||pageId==="suppliers"){showCommercialRegistry(pageId);return;}
