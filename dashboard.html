@@ -1055,6 +1055,15 @@ async function octOpenOrderWorkspace(orderId){
   }else card.innerHTML+='<p style="font-size:12px">Private file not available in this session.</p>';
   area.append(card);
  }
+ // Customer Design Studio previews remain separate from the professional approval proofs.
+ for(const side of ["front","back"]){
+  const d=quote?.[side+"_dimensions"]?.design;
+  if(!d||d.position!==quote?.[side+"_print"]||d.product!==quote?.product||d.color!==quote?.color)continue;
+  const card=document.createElement("div");card.style.cssText="border:1px solid #b9dcf0;padding:12px;border-radius:12px;background:#f5fbff";
+  card.innerHTML='<strong>Customer Design Studio · '+safe(side==="front"?"Front":"Back")+'</strong><p style="font-size:12px;color:#53677b;line-height:1.5">Requested position: '+safe(d.position)+'<br>Artwork: '+safe(Number(d.width).toFixed(2))+' × '+safe(Number(d.height).toFixed(2))+' in · Rotation '+safe(d.rotation)+'°<br>Center within print area: '+safe((Number(d.x)*100).toFixed(1))+'% horizontal / '+safe((Number(d.y)*100).toFixed(1))+'% vertical<br>Resolution: '+safe(d.dpi)+' effective DPI<br>Preview only — professional artwork approval is still required.</p>';
+  if(d.customer_preview_path){const {data:link,error:previewError}=await client.functions.invoke("oct-customer-artwork",{body:{quote_id:quote.id,file_type:side+"Mockup"}});if(!previewError&&link?.url){const img=document.createElement("img");img.src=link.url;img.alt="Customer requested "+side+" mockup";img.style.cssText="width:100%;max-height:300px;object-fit:contain;background:white;border-radius:8px";card.append(img);const a=document.createElement("a");a.href=link.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open customer preview ↗";card.append(a);}}
+  area.append(card);
+ }
  if(!area.children.length)area.innerHTML="<p>No uploaded customer artwork.</p>";
  if(proofs.length){
   panel.querySelector("#octPriorProofs").innerHTML='<h3>Saved artwork proofs</h3>'+proofs.map(p=>'<div style="padding:12px;border-top:1px solid #e2e8f0">'+safe(p.position)+' · '+(p.approval_status==='rejected'?'<strong style="color:#b91c1c">REPROVADO</strong>':safe(p.approval_status))+' · '+safe(new Date(p.created_at).toLocaleString("en-US"))+' <button type="button" class="btn secondary octProofView" data-id="'+safe(p.id)+'">Open proof</button></div>').join('');
