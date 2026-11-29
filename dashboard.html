@@ -165,7 +165,9 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <meta name="theme-color" content="#091a35">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OCT Admin">
-</head>
+<style>
+.oct-shipping-dialog{border:1px solid #d4e1ec;border-radius:16px;padding:20px;width:min(880px,calc(100% - 24px));max-height:92vh;overflow:auto;color:#25314a;background:#fff}.oct-shipping-dialog::backdrop{background:#0e1c35bd}.oct-shipping-dialog fieldset{border:1px solid #d6e5ef;border-radius:10px;padding:12px;margin:12px 0;min-width:0}.oct-shipping-dialog legend{font-weight:800;color:#087cab;font-size:13px}.oct-shipping-dialog label{font-size:12px;display:grid;gap:3px;margin:5px 0}.oct-shipping-dialog input{width:100%;min-width:0;padding:8px;border:1px solid #d2e1eb;border-radius:7px;color:#25314a}.oct-ship-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.oct-ship-metrics,.oct-ship-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.oct-ship-totals{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}.oct-ship-totals div{background:#edf7fc;padding:10px;border-radius:8px;font-size:12px}.oct-ship-totals strong{display:block;font-size:18px;color:#087cab;margin-top:3px}.oct-ship-buttons{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.oct-ship-note{font-size:12px;color:#52677c;line-height:1.45;margin:8px 0}.oct-shipping-dialog .kanban-header h3{margin:4px 0}.oct-shipping-dialog .kanban-header small{color:#087cab;font-weight:800}.oct-shipping-dialog [hidden]{display:none!important}@media(max-width:600px){.oct-ship-columns{grid-template-columns:1fr}.oct-ship-metrics{grid-template-columns:1fr 1fr}.oct-ship-totals{grid-template-columns:1fr}.oct-shipping-dialog{padding:12px}}
+</style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
 <img src="https://sr-lhama.github.io/oct/assets/images/logo-official.webp" alt="Orlando Custom Tees logo">
@@ -717,11 +719,12 @@ function octOrderWorkspaceHeader(order,quantity){
  const stageKey=order.status==="payment_confirmed"?"in_progress":order.status;
  const stage=OCT_STAGES.find(([key])=>key===stageKey)?.[1]||order.status;
  const editable=["admin","manager"].includes(profile?.role);
+ const shipAction=profile?.role==="admin"&&["in_progress","finished","delivered"].includes(stageKey)&&order._octDelivery!=="local"?'<button type="button" class="btn secondary" data-shipping-center>📦 Preparar envio</button>':"";
  const action=stageKey==="in_progress"?'<button type="button" class="btn" data-next-stage="finished">Pedido finalizado</button>':
   stageKey==="finished"?'<button type="button" class="btn" data-next-stage="delivered">'+(order.fulfillment_method==="pickup"?"Confirmar retirada":"Confirmar entrega")+'</button>':"";
  return '<header class="oct-order-header"><div><small>ORLANDO CUSTOM TEES</small>'+
   '<h2>'+safe(order.order_number||order.id)+'</h2><small id="octWorkspaceStage">'+safe(stage)+' · '+safe(quantity)+' peças</small></div>'+
-  '<div class="oct-order-actions">'+(editable?'<button type="button" class="btn secondary" data-next-stage="">Alterar status</button>'+action:"")+
+  '<div class="oct-order-actions">'+(editable?'<button type="button" class="btn secondary" data-next-stage="">Alterar status</button>'+shipAction+action:"")+
   '<button type="button" class="btn secondary" id="octCloseWorkspace">Fechar</button></div></header>';
 }
 
@@ -739,8 +742,10 @@ async function octOpenOrderWorkspace(orderId){
   panel.querySelector("button").onclick=close;
   return;
  }
+ let shippingContext=null;
  function bindHeader(){
   panel.querySelector("#octCloseWorkspace").onclick=close;
+  const shippingButton=panel.querySelector("[data-shipping-center]");if(shippingButton)shippingButton.onclick=()=>shippingContext?octOpenShippingCenter(order,shippingContext,veil):alert("Não foi possível consultar os dados de envio.");
   panel.querySelectorAll("[data-next-stage]").forEach(button=>{
    button.onclick=()=>octOpenStageDialog(order,button.dataset.nextStage,veil);
   });
@@ -769,6 +774,9 @@ async function octOpenOrderWorkspace(orderId){
   client.from("order_status_history").select("notes,created_at").eq("order_id",order.id).order("created_at",{ascending:false})
  ]);
  const quote=quoteResp.data,customer=customerResp.data,estimate=estimateResp.data,proofs=proofResp.data||[];
+ order._octDelivery=quote?.delivery;
+ const [shipResp,senderResp]=await Promise.all([client.from("oct_order_shipments").select("*").eq("order_id",order.id).maybeSingle(),client.from("oct_shipping_settings").select("*").eq("id",true).maybeSingle()]);
+ order._octShipment=shipResp.data||null;
  const revisionNotes=(historyResp.data||[]).filter(h=>/^(Front|Back) artwork revision requested: /i.test(h.notes||""));
  const latestProofs=proofs.filter((p,i)=>proofs.findIndex(q=>q.position===p.position)===i);
  const publishedProofs=proofs.filter(p=>order.quote_review?.proofs?.includes(p.id));
@@ -777,6 +785,7 @@ async function octOpenOrderWorkspace(orderId){
  const data=order.legacy_payload?.data||{};
  const sizes=quote?.sizes||data.sizes||{},qty=Number(quote?.quantity||Object.values(sizes).reduce((n,v)=>n+Number(v||0),0));
  const product=quote?.product||data.productName||"Apparel";
+ shippingContext={quote,customer,estimate,product,sizes,qty,settings:senderResp.data};
  const match=(catalogResp.data||[]).find(p=>p.name===product||product.includes(p.name)||p.name.includes(product));
  const pd=estimate?.pricing_details||{},wp=quote?.website_pricing||{};
  const rushFee=Number(quote?.rush_fee||0),artFee=quote?.needs_artwork?25:0;
@@ -1081,12 +1090,12 @@ function octOpenStageDialog(order,initial,workspace){
  document.body.append(dialog);
  const form=dialog.querySelector("form"),fields=form.elements,submit=form.querySelector('[type="submit"]');
  fields.stage.value=initial||(order.status==="payment_confirmed"?"in_progress":order.status);
- fields.method.value=order.fulfillment_method||"pickup";
+ fields.method.value=order.fulfillment_method||(order._octDelivery==="shipping"||order._octShipment?"shipping":"pickup");
  if(order.shipping_carrier){
   fields.carrier.value=Object.hasOwn(octShippingLinks,order.shipping_carrier)?order.shipping_carrier:"other";
   fields.carrierName.value=fields.carrier.value==="other"?order.shipping_carrier:"";
  }
- fields.tracking.value=order.tracking_number||"";
+ fields.tracking.value=order._octShipment?.tracking_number||order.tracking_number||"";
  fields.trackingUrl.value=order.tracking_url||"";
  function update(){
   const finish=fields.stage.value==="finished"&&order.status!=="finished";
@@ -1129,6 +1138,69 @@ function octOpenStageDialog(order,initial,workspace){
  });
  update();dialog.showModal();
 }
+function octOpenShippingCenter(order,ctx,workspace){
+ const {quote,customer,estimate,product,sizes,qty}=ctx;
+ const saved=order._octShipment||{},settings=ctx.settings||{};
+ const address=(o={})=>({name:o.name||"",company:o.company||"",street:o.street||"",unit:o.unit||"",city:o.city||"",state:o.state||"",zip:o.zip||""});
+ const sender=address(saved.sender||settings.sender||{name:"Orlando Custom Tees"});
+ const recipient=address(saved.recipient||{name:quote?.customer_name||customer?.name,company:quote?.company||customer?.company,street:quote?.shipping_street,unit:quote?.shipping_unit,city:quote?.shipping_city,state:quote?.shipping_state,zip:quote?.shipping_zip});
+ const charged=estimate?.shipping==null?null:Number(estimate.shipping);
+ const dialog=document.createElement("dialog");dialog.className="oct-shipping-dialog";dialog.setAttribute("aria-labelledby","octShipTitle");
+ const fields=(prefix,values)=>[['name','Nome',120],['company','Empresa (opcional)',120],['street','Rua e número',160],['unit','Apt / Suite (opcional)',80],['city','Cidade',80],['state','Estado (2 letras)',2],['zip','ZIP Code',10]].map(([key,label,max])=>'<label>'+label+'<input name="'+prefix+key+'" maxlength="'+max+'" value="'+safe(values[key])+'" '+(['company','unit'].includes(key)?'':'required')+(key==='zip'?' pattern="[0-9]{5}(-[0-9]{4})?" inputmode="numeric"':key==='state'?' pattern="[A-Za-z]{2}"':'')+'></label>').join('');
+ const number=(name,label,val,max,step='0.01')=>'<label>'+label+'<input name="'+name+'" type="number" min="0.01" max="'+max+'" step="'+step+'" value="'+safe(val??'')+'"></label>';
+ dialog.innerHTML='<form><div class="kanban-header"><div><small>OCT SHIPPING CENTER</small><h3 id="octShipTitle">Preparar envio · '+safe(order.order_number)+'</h3></div><button type="button" class="btn secondary" data-close>Fechar</button></div>'+
+ '<p class="oct-ship-note">Etiqueta de endereço sem postagem paga. Leve a caixa à USPS e pague no balcão. Nenhuma compra é realizada pelo Dashboard.</p>'+
+ '<div class="oct-ship-columns"><fieldset><legend>Remetente / Return address</legend>'+fields('s_',sender)+'<button type="button" class="btn secondary" data-save-sender>Salvar remetente padrão</button></fieldset>'+
+ '<fieldset><legend>Destinatário / Ship to</legend>'+fields('r_',recipient)+(quote?.shipping_address&&!recipient.street?'<small>Endereço cadastrado: '+safe(quote.shipping_address)+'</small>':'')+'</fieldset></div>'+
+ '<fieldset><legend>Caixa · medidas reais</legend><div class="oct-ship-metrics">'+number('weight','Peso (lb)',saved.weight_lb,70)+number('length','Comprimento (in)',saved.length_in,108)+number('width','Largura (in)',saved.width_in,108)+number('height','Altura (in)',saved.height_in,108)+'</div>'+
+ '<div class="oct-ship-buttons"><button class="btn secondary" type="button" data-suggest>Estimar caixa pela S&amp;S</button><button class="btn secondary" type="button" data-rate>Consultar frete USPS</button></div><p data-suggestion class="oct-ship-note"></p></fieldset>'+
+ '<fieldset><legend>Frete e rastreamento</legend><div class="oct-ship-totals"><div>Frete cobrado<strong>'+ (charged===null?'—':dollar.format(charged))+'</strong></div><div>Estimativa USPS<strong data-rate-value>'+(saved.estimated_postage==null?'—':dollar.format(Number(saved.estimated_postage)))+'</strong></div><div>Diferença real<strong data-difference>—</strong></div></div><div class="oct-ship-columns"><label>Valor realmente pago à USPS (USD)<input name="actual" type="number" min="0" max="100000" step="0.01" value="'+safe(saved.actual_postage??'')+'"></label><label>Data do pagamento<input name="paid" type="date" value="'+safe(saved.paid_on??'')+'"></label></div><label>Tracking number USPS (após pagamento)<input name="tracking" maxlength="80" pattern="[A-Za-z0-9 -]{5,80}" value="'+safe(saved.tracking_number||order.tracking_number||'')+'"></label><p class="oct-ship-note">O custo real entra em Financeiro somente quando o valor e a data forem salvos. O rastreio será preenchido no formulário de finalização.</p></fieldset>'+
+ '<fieldset><legend>Documentos</legend><div class="oct-ship-buttons"><button type="button" class="btn secondary" data-label="thermal">Imprimir endereço 4 × 6″</button><button type="button" class="btn secondary" data-label="letter">Imprimir endereço US Letter</button><button type="button" class="btn secondary" data-packing>Imprimir Packing Slip</button><a class="btn secondary" href="https://www.usps.com/ship/" target="_blank" rel="noopener noreferrer">USPS</a></div></fieldset>'+
+ '<p data-feedback role="status" class="oct-ship-note"></p><div class="oct-ship-buttons"><button class="btn" type="submit">Salvar envio</button><button type="button" class="btn secondary" data-finish>Salvar e abrir finalização</button></div></form>';
+ document.body.append(dialog);
+ const form=dialog.querySelector("form"),f=form.elements,feedback=dialog.querySelector("[data-feedback]");
+ let rate=saved.estimated_postage==null?null:Number(saved.estimated_postage),initialSignature="";
+ function say(text){feedback.textContent=text}
+ function readAddress(prefix){const a={};for(const k of ['name','company','street','unit','city','state','zip'])a[k]=f[prefix+k].value.trim();a.state=a.state.toUpperCase();return a}
+ function validAddress(a){return a.name.length>0&&a.street.length>0&&a.city.length>0&&/^[A-Z]{2}$/.test(a.state)&&/^\d{5}(-\d{4})?$/.test(a.zip)}
+ function n(name){return f[name].value===""?null:Number(f[name].value)}
+ function signature(){return JSON.stringify([readAddress('s_').zip,readAddress('r_').zip,n('weight'),n('length'),n('width'),n('height')])}
+ initialSignature=signature();
+ function difference(){const a=n('actual');dialog.querySelector('[data-difference]').textContent=a===null||charged===null?'—':dollar.format(charged-a)}
+ difference();
+ form.addEventListener('input',()=>{if(signature()!==initialSignature){rate=null;dialog.querySelector('[data-rate-value]').textContent='—'}difference()});
+ async function run(action,body,button){button.disabled=true;try{const {data,error}=await client.functions.invoke("oct-admin-shipping",{body:{order_id:order.id,action,...body}});if(error||!data||data.error){let detail=data?.error;try{detail=detail||(await error?.context?.json())?.error}catch{}throw Error(detail||"Consulta indisponível. Confirme no balcão USPS.")}return data}finally{button.disabled=false}}
+ dialog.querySelector('[data-save-sender]').onclick=async()=>{const a=readAddress('s_');if(!validAddress(a)){say("Preencha o endereço de devolução completo.");return}if(!confirm("Salvar este endereço como remetente padrão privado do Dashboard?"))return;const {error}=await client.from("oct_shipping_settings").upsert({id:true,sender:a,updated_at:new Date().toISOString()});say(error?error.message:"Remetente padrão salvo.")};
+ dialog.querySelector('[data-suggest]').onclick=async e=>{try{say("Consultando S&S…");const data=await run('suggest',{},e.currentTarget),boxes=data.boxes;if(!Array.isArray(boxes)||!boxes.length)throw Error("Sem estimativa de embalagem.");dialog.querySelector('[data-suggestion]').textContent=boxes.map((b,i)=>"Caixa "+(i+1)+": "+b.weight+" lb · "+b.length+" × "+b.width+" × "+b.height+" in").join(" | ")+" — estimativa. Pese e meça a caixa real.";if(boxes.length===1){const b=boxes[0];if(confirm("Usar as medidas estimadas como referência? Confirme as medidas reais antes de postar.")){for(const k of ['weight','length','width','height'])f[k].value=b[k];rate=null;dialog.querySelector('[data-rate-value]').textContent='—'}}say(boxes.length>1?"Várias caixas estimadas. Esta versão registra um rastreio principal por pedido; confirme o total de postagem no balcão.":"Estimativa disponível. Confira o peso real.")}catch(e){say(e.message)}};
+ dialog.querySelector('[data-rate]').onclick=async e=>{const s=readAddress('s_'),r=readAddress('r_'),v={weight:n('weight'),length:n('length'),width:n('width'),height:n('height')};if(!validAddress(s)||!validAddress(r)||Object.values(v).some(x=>!Number.isFinite(x)||x<=0)){say("Preencha endereços e medidas da caixa.");return}const sig=signature();try{say("Consultando tarifa USPS…");const data=await run('rate',{...v,origin_zip:s.zip.slice(0,5),destination_zip:r.zip.slice(0,5)},e.currentTarget);if(sig!==signature()){say("As medidas mudaram. Consulte novamente.");return}rate=Number(data.amount);initialSignature=sig;dialog.querySelector('[data-rate-value]').textContent=dollar.format(rate);say("Tarifa estimada da USPS. O valor final será confirmado no balcão.")}catch(err){say(err.message)}};
+ function printDocument(mode){
+  const s=readAddress('s_'),r=readAddress('r_');if(!validAddress(s)||!validAddress(r)){say("Complete o remetente e o destinatário antes de imprimir.");return}
+  const pop=window.open("","_blank","width=850,height=850");if(!pop){say("Permita pop-ups para imprimir.");return}
+  const lines=a=>[a.name,a.company,a.street,a.unit,a.city+", "+a.state+" "+a.zip,"UNITED STATES"].filter(Boolean).map(x=>safe(x.toUpperCase())).join("<br>");
+  const label='<section class="label"><div class="from"><strong>FROM / RETURN ADDRESS</strong><br>'+lines(s)+'</div><div class="to"><strong>SHIP TO</strong><br>'+lines(r)+'</div><div class="ref">ORLANDO CUSTOM TEES · ORDER '+safe(order.order_number)+'<br>ADDRESS LABEL ONLY — POSTAGE NOT PAID</div></section>';
+  const slip='<section class="slip"><h1>ORLANDO CUSTOM TEES</h1><h2>PACKING SLIP</h2><p>Order: <strong>'+safe(order.order_number)+'</strong></p><div class="addresses"><div><b>From</b><br>'+lines(s)+'</div><div><b>Ship to</b><br>'+lines(r)+'</div></div><table><thead><tr><th>Product</th><th>Color</th><th>Size</th><th>Qty</th></tr></thead><tbody>'+Object.entries(sizes||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>'<tr><td>'+safe(product)+'</td><td>'+safe(quote?.color||order.legacy_payload?.data?.color||'')+'</td><td>'+safe(k)+'</td><td>'+safe(v)+'</td></tr>').join('')+'</tbody></table><p><strong>Total pieces: '+safe(qty)+'</strong></p><p>Thank you for your order!<br>orlandocustomtees.com</p></section>';
+  const thermal=mode==='thermal',packing=mode==='packing';
+  pop.document.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+safe(packing?'Packing slip':'Address label')+'</title><style>@page{size:'+(thermal?'4in 6in':'letter')+';margin:'+(thermal?'0':'0.4in')+'}*{box-sizing:border-box}body{margin:0;color:#000;background:white;font-family:Arial,sans-serif} .label{width:4in;height:6in;padding:.22in;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;overflow-wrap:anywhere;border:1px solid #999}.from{font-size:10pt;line-height:1.25;max-width:100%}.to{font-size:14pt;line-height:1.28;font-weight:bold;align-self:stretch}.from strong,.to strong{display:inline-block;font-size:9pt;margin-bottom:5px}.ref{font-size:8pt;border-top:1px solid #333;padding-top:7px}.slip{font-size:12pt}h1{font-size:20pt}h2{font-size:16pt}.addresses{display:flex;gap:40px;margin:20px 0}.addresses>div{flex:1;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #aaa;padding:12px 5px;text-align:left}button{margin:12px;padding:8px}@media print{button{display:none}.label{border:0}}</style></head><body>'+(packing?slip:label)+'<button onclick="window.print()">Print</button></body></html>');pop.document.close();
+  pop.focus();setTimeout(()=>{try{pop.print()}catch{}},250);
+ }
+ dialog.querySelectorAll('[data-label]').forEach(b=>b.onclick=()=>printDocument(b.dataset.label));
+ dialog.querySelector('[data-packing]').onclick=()=>printDocument('packing');
+ async function save(finish=false){
+  const s=readAddress('s_'),r=readAddress('r_');if(!validAddress(s)||!validAddress(r)){say("Preencha remetente e destinatário.");return}
+  const actual=n('actual'),paid=f.paid.value||null,tracking=f.tracking.value.trim()||null;
+  if((actual===null)!==(paid===null)||actual!==null&&(!Number.isFinite(actual)||actual<0||actual>100000)||paid&&paid>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){say("Informe valor e data de postagem válidos.");return}
+  if(tracking&&!/^[A-Za-z0-9 -]{5,80}$/.test(tracking)){say("Código de rastreio inválido.");return}
+  if(finish&&!tracking){say("Informe o rastreio real antes de finalizar o envio.");return}
+  const dims=['weight','length','width','height'].map(n);if(dims.some((v,i)=>v!==null&&(!Number.isFinite(v)||v<=0||v>(i===0?70:108)))){say("Verifique peso e dimensões.");return}
+  const row={order_id:order.id,sender:s,recipient:r,weight_lb:dims[0],length_in:dims[1],width_in:dims[2],height_in:dims[3],estimated_postage:rate,actual_postage:actual,paid_on:paid,tracking_number:tracking,updated_at:new Date().toISOString()};
+  const btn=form.querySelector('[type=submit]'),finishBtn=dialog.querySelector('[data-finish]');btn.disabled=finishBtn.disabled=true;
+  try{const {error}=await client.from("oct_order_shipments").upsert(row,{onConflict:"order_id"});if(error)throw error;order._octShipment=row;say("Envio salvo. Nenhum pagamento ou e-mail foi enviado.");if(finish){dialog.close();octOpenStageDialog(order,"finished",workspace)}}catch(e){say(e.message||"Não foi possível salvar o envio.")}finally{btn.disabled=finishBtn.disabled=false}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();save()});dialog.querySelector('[data-finish]').onclick=()=>{if(form.reportValidity())save(true)};
+ if(!['in_progress','payment_confirmed'].includes(order.status))dialog.querySelector('[data-finish]').hidden=true;
+ dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+}
+
 function octPipelineDeadline(order,today){
  if(["finished","delivered","cancelled","not_converted"].includes(order.status))return null;
  const days=remainingBusinessDays(order.due_date,today);
@@ -1674,7 +1746,7 @@ async function showFinanceBoard(){
   ].map(([label,value])=>'<div class="stat"><span>'+safe(label)+'</span><strong>'+dollar.format(Number(value||0))+'</strong></div>').join("");
   if(Number(totals.pending_fees))target.querySelector("#financePending").textContent="Há "+totals.pending_fees+" pagamento(s) com taxa PayPal pendente. O saldo ainda não desconta essas taxas.";
  }
- const labels={customer_payment:"Pagamento do cliente",paypal_fee:"Taxa PayPal",garments:"Compra de camisetas",dtf:"Compra de DTF"};
+ const labels={customer_payment:"Pagamento do cliente",paypal_fee:"Taxa PayPal",garments:"Compra de camisetas",dtf:"Compra de DTF",shipping:"Postagem USPS"};
  const methods={cash:"Dinheiro",zelle:"Zelle",paypal:"PayPal",manual:"Taxa registrada manualmente"};
  target.querySelector("#financeCurrent").innerHTML=ledger.error?'<p>Não foi possível carregar os lançamentos.</p>':
  (ledger.data||[]).map(v=>'<div class="module-item" style="margin:7px 0"><div><strong>'+safe(labels[v.category]||v.category)+'</strong><p style="font-size:12px">'+
