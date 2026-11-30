@@ -57,12 +57,11 @@ function start({client,playSound,soundEnabled,enableSound}){
   selected=id;requestEpoch++;lastMessageKey='';selectedRow=list.find(x=>x.id===id)||null;input.value=drafts.get(id)||'';content.replaceChildren(e('p','oct-live-empty','Carregando conversa…'));title.textContent='Visitante #'+id.slice(0,8).toUpperCase();subtitle.textContent='';resolve.disabled=true;
   openPanel('thread');drawQueue();await refreshThread();
  }
- async function downloadFile(m,b){b.disabled=true;try{const {data,error}=await client.storage.from('oct-chat-attachments').createSignedUrl(m.attachment_path,60,{download:m.attachment_name});if(error||!data?.signedUrl)throw Error('download');const a=e('a');a.href=data.signedUrl;a.download='';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();}catch{notice('Não foi possível baixar o anexo.',true);}finally{b.disabled=false;}}
  function renderMessages(messages){
-  const next=JSON.stringify(messages.map(x=>[x.id,x.role,x.content,x.attachment_name]));if(next===lastMessageKey)return;
+  const next=JSON.stringify(messages.map(x=>[x.id,x.role,x.content,x.attachment_name,x.attachment_path,x.attachment_mime,x.attachment_size]));if(next===lastMessageKey)return;
   const nearBottom=content.scrollHeight-content.scrollTop-content.clientHeight<90;const first=!lastMessageKey;lastMessageKey=next;
   content.replaceChildren();
-  for(const m of messages){const item=e('div','oct-live-message '+(m.role==='staff'?'agent':m.role==='user'?'customer':'bot'));item.append(e('small','',(m.role==='staff'?'Equipe OCT':m.role==='user'?'Cliente':'Sr. Lhama')+' · '+dateLabel(m.created_at)),e('p','',m.content));if(m.attachment_path){const b=button('📎 '+m.attachment_name+' · Baixar','oct-live-file');b.onclick=()=>downloadFile(m,b);item.append(b);}content.append(item);}
+  for(const m of messages){const item=e('div','oct-live-message '+(m.role==='staff'?'agent':m.role==='user'?'customer':'bot'));item.append(e('small','',(m.role==='staff'?'Equipe OCT':m.role==='user'?'Cliente':'Sr. Lhama')+' · '+dateLabel(m.created_at)),e('p','',m.content));if(m.attachment_path)item.append(window.OCTChatAttachments.render(client,m,notice));content.append(item);}
   if(!messages.length)content.append(e('p','oct-live-empty','Ainda não há mensagens.'));
   if(first||nearBottom)content.scrollTop=content.scrollHeight;
  }
@@ -77,7 +76,7 @@ function start({client,playSound,soundEnabled,enableSound}){
   if(stopped||!selected||panel.hidden||view!=='thread')return;
   if(threadReading){threadDirty=true;return;}threadReading=true;const id=selected,epoch=requestEpoch;
   try{
-   const [r,m]=await Promise.all([client.from('oct_llama_conversations').select(fields).eq('id',id).maybeSingle(),client.from('oct_llama_messages').select('id,role,content,created_at,attachment_name,attachment_path,attachment_size').eq('conversation_id',id).order('id').limit(160)]);
+   const [r,m]=await Promise.all([client.from('oct_llama_conversations').select(fields).eq('id',id).maybeSingle(),client.from('oct_llama_messages').select('id,role,content,created_at,attachment_name,attachment_path,attachment_size,attachment_mime').eq('conversation_id',id).order('id').limit(160)]);
    if(stopped||id!==selected||epoch!==requestEpoch)return;
    if(r.error||m.error||!r.data){notice('Não foi possível sincronizar a conversa. Tentaremos novamente.',true);return;}
    resolve.disabled=false;updateThreadHeader(r.data);renderMessages(m.data||[]);await acknowledge(r.data,m.data||[]);
