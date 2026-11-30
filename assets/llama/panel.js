@@ -7,9 +7,9 @@ window.showOCTLlama=async function(root,client){
  const head=el('div','llama-admin-head');const title=el('div');title.append(el('h3','','Conversas do Sr. Lhama'),el('p','','Acompanhe os visitantes, encaminhamentos e consumo da IA.'));const refresh=button('↻ Atualizar');const live=button('◉ Atendimento ao vivo','btn');live.onclick=()=>window.OCTLiveChat?.show();head.append(title,live,refresh);
  const msg=el('p','llama-admin-notice');msg.setAttribute('role','status');
  const stats=el('div','llama-admin-stats');
- const settings=el('form','llama-admin-settings');const settingTitle=el('h4','','Configuração de IA');const toggle=el('input');toggle.type='checkbox';const label=el('label','llama-admin-toggle');label.append(toggle,el('span','','Habilitar respostas inteligentes pela API OpenAI'));
+ const settings=el('form','llama-admin-settings');const settingTitle=el('h4','','Configuração de IA');const toggle=el('input');toggle.type='checkbox';const label=el('label','llama-admin-toggle');label.append(toggle,el('span','','Habilitar respostas inteligentes pela Cloudflare Workers AI'));
  const limit=el('input');limit.type='number';limit.min=1;limit.max=100;limit.required=true;limit.value=30;const limitLabel=el('label','llama-admin-limit');limitLabel.append(el('span','','Limite de chamadas por dia (1–100)'),limit);
- const save=el('button','btn','Salvar configurações');save.type='submit';settings.append(settingTitle,label,limitLabel,save,el('p','','Por padrão, o atendimento guiado funciona sem API paga. A IA exige OPENAI_API_KEY nos Secrets das Edge Functions do Supabase. Se a chave estiver ausente, houver falha ou o limite for alcançado, o chat usa o atendimento guiado. O limite conta chamadas reservadas, não dólares.'));
+ const save=el('button','btn','Salvar configurações');save.type='submit';settings.append(settingTitle,label,limitLabel,save,el('p','','Por padrão, o atendimento guiado funciona sem API paga. A IA utiliza as credenciais da Cloudflare nos Secrets do Supabase. Se a chave estiver ausente, houver falha ou o limite for alcançado, o chat usa o atendimento guiado. O limite conta chamadas reservadas, não dólares.'));
  const layout=el('div','llama-admin-layout'),left=el('div','llama-admin-list'),right=el('div','llama-admin-detail');const filter=el('select');[['all','Todas'],['human','Solicitaram atendimento'],['open','Abertas'],['resolved','Resolvidas']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o)});const list=el('div','llama-admin-rows');left.append(filter,list);layout.append(left,right);
  root.append(head,msg,stats,settings,layout);
  let rows=[],selected=null,version=0;const fmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/New_York'});
@@ -20,7 +20,7 @@ window.showOCTLlama=async function(root,client){
  async function select(id){
   selected=id;drawList();const v=++version;right.replaceChildren(el('p','','Carregando conversa…'));
   const row=rows.find(r=>r.id===id);if(!row)return;
-  const {data,error}=await client.from('oct_llama_messages').select('id,role,content,created_at,action,attachment_name,attachment_path,attachment_size,attachment_mime').eq('conversation_id',id).order('id').limit(150);
+  const {data,error}=await client.from('oct_llama_messages').select('id,role,content,created_at,action,attachment_name,attachment_path,attachment_size,attachment_mime,'+window.OCTChatTranslation.fields).eq('conversation_id',id).order('id').limit(150);
   if(v!==version||!root.isConnected)return;
   if(error){right.replaceChildren(el('p','','Não foi possível consultar a conversa.'));return;}
   const top=el('div','llama-admin-detail-head');top.append(el('h4','','Conversa #'+id.slice(0,8)));
@@ -28,8 +28,8 @@ window.showOCTLlama=async function(root,client){
   const details=el('div','llama-admin-profile');
   const transcriptLabels={not_requested:'Não solicitada',pending:'Processando',sent:'Enviada',failed:'Falha no envio',rate_limited:'Limite de envio'};
   for(const [label,value] of [['Nome',row.visitor_name],['E-mail',row.visitor_email],['Telefone',row.visitor_phone],['Avaliação',row.rating?row.rating+' / 5':'Não avaliado'],['Cópia por e-mail',transcriptLabels[row.transcript_status]||'Não solicitada'],['Status',names[row.status]||row.status]]){const block=el('div');block.append(el('small','',label),el('strong','',value||'—'));details.append(block);}
-  const history=el('div','llama-admin-history');for(const m of data||[]){const item=el('div','llama-admin-message '+m.role);item.append(el('small','',(m.role==='user'?'Visitante':m.role==='staff'?'Equipe OCT':'Sr. Lhama')+' · '+fmt.format(new Date(m.created_at))),el('p','',m.content));if(m.attachment_path)item.append(window.OCTChatAttachments.render(client,m,notice));if(m.action&&m.action!=='none')item.append(el('small','','Ação: '+m.action));history.append(item);}
-  right.replaceChildren(top,details,history);history.scrollTop=history.scrollHeight;
+  const history=el('div','llama-admin-history');for(const m of data||[]){const item=el('div','llama-admin-message '+m.role);item.append(el('small','',(m.role==='user'?'Visitante':m.role==='staff'?'Equipe OCT':'Sr. Lhama')+' · '+fmt.format(new Date(m.created_at))),el('p','',m.content));window.OCTChatTranslation.render(item,m);if(m.attachment_path)item.append(window.OCTChatAttachments.render(client,m,notice));if(m.action&&m.action!=='none')item.append(el('small','','Ação: '+m.action));history.append(item);}
+  right.replaceChildren(top,details,history);history.scrollTop=history.scrollHeight;window.OCTChatTranslation.hydrate(client,id,data||[],()=>{if(v===version&&root.isConnected&&selected===id)select(id);});
  }
  async function load(){
   refresh.disabled=true;notice('Carregando…');const now=new Date();const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
@@ -49,6 +49,6 @@ window.showOCTLlama=async function(root,client){
   if(selected&&rows.some(r=>r.id===selected))await select(selected);else right.replaceChildren(el('p','','Selecione uma conversa para acompanhar o histórico e responder.'));
  }
  filter.onchange=drawList;refresh.onclick=load;
- settings.onsubmit=async e=>{e.preventDefault();const n=Number(limit.value);if(!Number.isInteger(n)||n<1||n>100)return;if(toggle.checked&&!confirm('Ativar API OpenAI? Chamadas podem gerar cobrança na sua conta OpenAI. O limite diário será aplicado.'))return;save.disabled=true;const result=await client.from('oct_llama_settings').update({ai_enabled:toggle.checked,daily_ai_limit:n}).eq('id',1);save.disabled=false;if(result.error){notice('Não foi possível salvar as configurações.',true);return;}await load();notice('Configurações salvas.');};
+ settings.onsubmit=async e=>{e.preventDefault();const n=Number(limit.value);if(!Number.isInteger(n)||n<1||n>100)return;if(toggle.checked&&!confirm('Ativar respostas inteligentes? O limite diário será aplicado. A tradução humana possui limite separado.'))return;save.disabled=true;const result=await client.from('oct_llama_settings').update({ai_enabled:toggle.checked,daily_ai_limit:n}).eq('id',1);save.disabled=false;if(result.error){notice('Não foi possível salvar as configurações.',true);return;}await load();notice('Configurações salvas.');};
  await load();
 };

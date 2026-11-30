@@ -21,9 +21,9 @@ function start({client,playSound,soundEnabled,enableSound}){
  const thread=e('div','oct-live-thread');thread.hidden=true;
  const threadHead=e('div','oct-live-thread-head'),threadTitle=e('div'),title=e('strong','','Selecione uma conversa'),subtitle=e('small','',''),resolve=button('Encerrar','oct-live-resolve');threadTitle.append(title,subtitle);threadHead.append(threadTitle,resolve);
  const content=e('div','oct-live-content');content.setAttribute('role','log');content.setAttribute('aria-live','polite');
- const form=e('form','oct-live-form'),input=e('textarea','oct-live-input');input.placeholder='Escreva sua resposta…';input.maxLength=2500;input.rows=2;input.setAttribute('aria-label','Resposta ao cliente');const send=e('button','oct-live-send','Enviar');send.type='submit';form.append(input,send);
- const foot=e('small','oct-live-foot','A resposta aparece no chat original do cliente.');thread.append(threadHead,content,form,foot);panel.append(head,bar,banner,nav,queue,thread);root.append(launcher,panel);document.body.append(root);
- let list=[],selected=null,selectedRow=null,view='queue',notified=new Map(),polling=false,pendingRefresh=false,threadReading=false,threadDirty=false,lastMessageKey='',pendingSound=false,channel=null,pollTimer=null,refreshTimer=null,sending=false,stopped=false,drafts=new Map(),requestEpoch=0,playingSound=false;
+ const form=e('form','oct-live-form'),input=e('textarea','oct-live-input');input.placeholder='Responda em português…';input.maxLength=2500;input.rows=2;input.setAttribute('aria-label','Resposta ao cliente');const send=e('button','oct-live-send','Enviar');send.type='submit';form.append(input,send);
+ const foot=e('small','oct-live-foot','Sua resposta é traduzida para o idioma do cliente antes do envio.');thread.append(threadHead,content,form,foot);panel.append(head,bar,banner,nav,queue,thread);root.append(launcher,panel);document.body.append(root);
+ let list=[],selected=null,selectedRow=null,view='queue',notified=new Map(),polling=false,pendingRefresh=false,threadReading=false,threadDirty=false,lastMessageKey='',pendingSound=false,channel=null,pollTimer=null,refreshTimer=null,sending=false,stopped=false,drafts=new Map(),sendRequests=new Map(),requestEpoch=0,playingSound=false;
  function notice(text,error=false){banner.textContent=text;banner.hidden=!text;banner.classList.toggle('error',error);}
  function pendingTotal(){return list.filter(x=>x.status==='human'&&(!x.agent_accepted_at||x.request_count>x.agent_read_count)).length}
  function humanName(row){return row?(row.visitor_name||('Visitante #'+row.id.slice(0,8).toUpperCase())):'Visitante';}
@@ -58,10 +58,10 @@ function start({client,playSound,soundEnabled,enableSound}){
   openPanel('thread');drawQueue();await refreshThread();
  }
  function renderMessages(messages){
-  const next=JSON.stringify(messages.map(x=>[x.id,x.role,x.content,x.attachment_name,x.attachment_path,x.attachment_mime,x.attachment_size]));if(next===lastMessageKey)return;
+  const next=JSON.stringify(messages.map(x=>[x.id,x.role,x.content,x.attachment_name,x.attachment_path,x.attachment_mime,x.attachment_size,...window.OCTChatTranslation.key(x)]));if(next===lastMessageKey)return;
   const nearBottom=content.scrollHeight-content.scrollTop-content.clientHeight<90;const first=!lastMessageKey;lastMessageKey=next;
   content.replaceChildren();
-  for(const m of messages){const item=e('div','oct-live-message '+(m.role==='staff'?'agent':m.role==='user'?'customer':'bot'));item.append(e('small','',(m.role==='staff'?'Equipe OCT':m.role==='user'?'Cliente':'Sr. Lhama')+' · '+dateLabel(m.created_at)),e('p','',m.content));if(m.attachment_path)item.append(window.OCTChatAttachments.render(client,m,notice));content.append(item);}
+  for(const m of messages){const item=e('div','oct-live-message '+(m.role==='staff'?'agent':m.role==='user'?'customer':'bot'));item.append(e('small','',(m.role==='staff'?'Equipe OCT':m.role==='user'?'Cliente':'Sr. Lhama')+' · '+dateLabel(m.created_at)),e('p','',m.content));window.OCTChatTranslation.render(item,m);if(m.attachment_path)item.append(window.OCTChatAttachments.render(client,m,notice));content.append(item);}
   if(!messages.length)content.append(e('p','oct-live-empty','Ainda não há mensagens.'));
   if(first||nearBottom)content.scrollTop=content.scrollHeight;
  }
@@ -76,10 +76,10 @@ function start({client,playSound,soundEnabled,enableSound}){
   if(stopped||!selected||panel.hidden||view!=='thread')return;
   if(threadReading){threadDirty=true;return;}threadReading=true;const id=selected,epoch=requestEpoch;
   try{
-   const [r,m]=await Promise.all([client.from('oct_llama_conversations').select(fields).eq('id',id).maybeSingle(),client.from('oct_llama_messages').select('id,role,content,created_at,attachment_name,attachment_path,attachment_size,attachment_mime').eq('conversation_id',id).order('id').limit(160)]);
+   const [r,m]=await Promise.all([client.from('oct_llama_conversations').select(fields).eq('id',id).maybeSingle(),client.from('oct_llama_messages').select('id,role,content,created_at,attachment_name,attachment_path,attachment_size,attachment_mime,'+window.OCTChatTranslation.fields).eq('conversation_id',id).order('id').limit(160)]);
    if(stopped||id!==selected||epoch!==requestEpoch)return;
    if(r.error||m.error||!r.data){notice('Não foi possível sincronizar a conversa. Tentaremos novamente.',true);return;}
-   resolve.disabled=false;updateThreadHeader(r.data);renderMessages(m.data||[]);await acknowledge(r.data,m.data||[]);
+   resolve.disabled=false;updateThreadHeader(r.data);renderMessages(m.data||[]);window.OCTChatTranslation.hydrate(client,id,m.data||[],()=>{if(selected===id&&!stopped)refreshThread();});await acknowledge(r.data,m.data||[]);
   }catch{if(!stopped)notice('Conexão temporariamente indisponível. Tentaremos novamente.',true);}
   finally{threadReading=false;if(threadDirty){threadDirty=false;refreshThread();}}
  }
@@ -105,9 +105,9 @@ function start({client,playSound,soundEnabled,enableSound}){
  resolve.onclick=async()=>{if(!selected||!selectedRow)return;const id=selected;resolve.disabled=true;try{if(selectedRow.status==='resolved')return;const next=selectedRow.status==='human'&&selectedRow.agent_accepted_at?'resolved':'human';await changeStatus(next,id);notice(next==='resolved'?'Atendimento encerrado. O cliente poderá avaliar e solicitar uma cópia.':'Atendimento aceito. Você já pode responder.');await refreshQueue();await refreshThread();}catch{notice('Não foi possível alterar o atendimento.',true);}finally{resolve.disabled=selectedRow?.status==='resolved';}};
  form.onsubmit=async ev=>{ev.preventDefault();const text=input.value.trim(),id=selected;if(!text||!id||sending||!selectedRow||selectedRow.status!=='human'||!selectedRow.agent_accepted_at)return;sending=true;send.disabled=true;try{
   
-  const {error}=await client.from('oct_llama_messages').insert({conversation_id:id,role:'staff',content:text});if(error)throw error;
-  drafts.delete(id);if(selected===id){input.value='';notice('Mensagem enviada ao cliente.');}await refreshThread();refreshQueue();
- }catch{notice('Não foi possível enviar. Sua mensagem foi preservada.',true);}finally{sending=false;send.disabled=selectedRow?.status!=='human'||!selectedRow?.agent_accepted_at;}};
+  let request=sendRequests.get(id);if(!request||request.text!==text){request={text,id:crypto.randomUUID()};sendRequests.set(id,request);}notice('Traduzindo e enviando…');await window.OCTChatTranslation.send(client,id,text,request.id);sendRequests.delete(id);
+  if(drafts.get(id)===text||!drafts.has(id))drafts.delete(id);if(selected===id){if(input.value.trim()===text)input.value='';notice('Mensagem enviada ao cliente no idioma dele.');}await refreshThread();refreshQueue();
+ }catch{notice('Não foi possível traduzir ou enviar. Sua mensagem foi preservada; tente novamente.',true);}finally{sending=false;send.disabled=selectedRow?.status!=='human'||!selectedRow?.agent_accepted_at;}};
  input.addEventListener('input',()=>{if(selected)drafts.set(selected,input.value);});
  input.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();form.requestSubmit();}});
  document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
