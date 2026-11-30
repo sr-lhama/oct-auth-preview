@@ -38,3 +38,4 @@
 .oct-live-foot{padding:0 12px 10px;background:#fff;color:#587189;font-size:10px;flex:none}
 .oct-live-agent button:focus-visible,.oct-live-input:focus-visible{outline:2px solid #00a9d7;outline-offset:2px}
 @media(max-width:700px){.oct-live-agent{right:12px;bottom:14px}.oct-live-launch-label{display:none}.oct-live-launcher{padding:3px;min-height:48px}.oct-live-panel{bottom:60px;height:min(650px,calc(100dvh - 90px));width:calc(100vw - 24px)}.oct-live-input{font-size:16px}}
+.oct-live-file{max-width:100%;display:block;text-align:left;overflow-wrap:anywhere;background:#e7f7fc;border:1px solid #b5deea;border-radius:8px;color:#087a9c;padding:7px 9px;margin-top:7px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}

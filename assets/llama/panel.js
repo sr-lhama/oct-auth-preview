@@ -20,7 +20,7 @@ window.showOCTLlama=async function(root,client){
  async function select(id){
   selected=id;drawList();const v=++version;right.replaceChildren(el('p','','Carregando conversa…'));
   const row=rows.find(r=>r.id===id);if(!row)return;
-  const {data,error}=await client.from('oct_llama_messages').select('id,role,content,created_at,action').eq('conversation_id',id).order('id').limit(150);
+  const {data,error}=await client.from('oct_llama_messages').select('id,role,content,created_at,action,attachment_name,attachment_path,attachment_size').eq('conversation_id',id).order('id').limit(150);
   if(v!==version||!root.isConnected)return;
   if(error){right.replaceChildren(el('p','','Não foi possível consultar a conversa.'));return;}
   const top=el('div','llama-admin-detail-head');top.append(el('h4','','Conversa #'+id.slice(0,8)));
@@ -28,7 +28,7 @@ window.showOCTLlama=async function(root,client){
   const details=el('div','llama-admin-profile');
   const transcriptLabels={not_requested:'Não solicitada',pending:'Processando',sent:'Enviada',failed:'Falha no envio',rate_limited:'Limite de envio'};
   for(const [label,value] of [['Nome',row.visitor_name],['E-mail',row.visitor_email],['Telefone',row.visitor_phone],['Avaliação',row.rating?row.rating+' / 5':'Não avaliado'],['Cópia por e-mail',transcriptLabels[row.transcript_status]||'Não solicitada'],['Status',names[row.status]||row.status]]){const block=el('div');block.append(el('small','',label),el('strong','',value||'—'));details.append(block);}
-  const history=el('div','llama-admin-history');for(const m of data||[]){const item=el('div','llama-admin-message '+m.role);item.append(el('small','',(m.role==='user'?'Visitante':m.role==='staff'?'Equipe OCT':'Sr. Lhama')+' · '+fmt.format(new Date(m.created_at))),el('p','',m.content));if(m.action&&m.action!=='none')item.append(el('small','','Ação: '+m.action));history.append(item);}
+  const history=el('div','llama-admin-history');for(const m of data||[]){const item=el('div','llama-admin-message '+m.role);item.append(el('small','',(m.role==='user'?'Visitante':m.role==='staff'?'Equipe OCT':'Sr. Lhama')+' · '+fmt.format(new Date(m.created_at))),el('p','',m.content));if(m.attachment_path){const b=button('📎 '+m.attachment_name+' · Baixar','oct-live-file');b.onclick=async()=>{b.disabled=true;try{const {data,error}=await client.storage.from('oct-chat-attachments').createSignedUrl(m.attachment_path,60,{download:m.attachment_name});if(error||!data?.signedUrl)throw Error('download');const a=el('a');a.href=data.signedUrl;a.download='';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();}catch{notice('Não foi possível baixar o anexo.',true);}finally{b.disabled=false;}};item.append(b);}if(m.action&&m.action!=='none')item.append(el('small','','Ação: '+m.action));history.append(item);}
   right.replaceChildren(top,details,history);history.scrollTop=history.scrollHeight;
  }
  async function load(){
