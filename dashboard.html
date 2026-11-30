@@ -157,8 +157,10 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="assets/pricing/panel.css?v=4">
 <script src="assets/pricing/panel.js?v=4"></script>
-<link rel="stylesheet" href="assets/llama/panel.css?v=1">
-<script src="assets/llama/panel.js?v=1"></script>
+<link rel="stylesheet" href="assets/llama/panel.css?v=2">
+<script src="assets/llama/panel.js?v=2"></script>
+<link rel="stylesheet" href="assets/llama/live.css?v=1">
+<script src="assets/llama/live.js?v=1"></script>
 
 <link rel="icon" href="/admin-icon.svg" type="image/svg+xml">
 <link rel="icon" href="https://orlandocustomtees.com/assets/images/favicon-32.png" sizes="32x32" type="image/png">
@@ -206,10 +208,10 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 </header>
 <section id="octSoundSettings" hidden role="region" aria-label="Alertas do dashboard">
 <h3>Alertas do dashboard</h3>
-<p>Novo orçamento (quote): ICQ.<br>Novo pedido: caixa registradora.<br>Mudanças de status: silenciosas.</p>
+<p>Atendimento humano e mensagens: ICQ.<br>Novo orçamento: aviso suave.<br>Novo pedido: caixa registradora.<br>Mudanças de status: silenciosas.</p>
 <label for="octSoundVolume" style="display:block;font-size:12px;font-weight:650;margin-top:16px">Volume: <output id="octVolumeLabel">70%</output></label>
 <input type="range" min="0" max="100" step="5" value="70" id="octSoundVolume" style="width:100%;margin:12px 0 15px" aria-label="Volume dos alertas">
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" id="octTestCash">Testar caixa</button><button type="button" class="btn secondary" id="octTestIcq">Testar ICQ</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" id="octTestCash">Testar caixa</button><button type="button" class="btn secondary" id="octTestQuote">Testar orçamento</button><button type="button" class="btn secondary" id="octTestIcq">Testar ICQ do chat</button></div>
 <p style="font-size:11px">O navegador exige um clique para liberar áudio. A verificação ocorre a cada 5 segundos enquanto esta página estiver aberta. Em segundo plano, o navegador pode reduzir a frequência.</p>
 <p style="font-size:11px;margin-bottom:0" id="octSoundLastAlert" aria-live="polite">Último alerta: nenhum nesta sessão</p>
 </section>
@@ -315,7 +317,7 @@ async function octClockAction(action){
  if(location.hash==="#hours")showPage("hours");
 }
 
-/* Cash chime is synthesized; ICQ quote sound uses the supplied compressed recording. */
+/* Quotes and orders use distinct synthesized chimes; ICQ is reserved for live chat. */
 let octIcqBuffer=null,octIcqLoading=null;
 let octSoundContext=null,octSoundEnabled=false,octSoundVolume=70,octSoundTimer=null;
 let octAlertBaseline=null,octSoundStarted=false,octSoundChecking=false;
@@ -360,6 +362,9 @@ async function octPlaySound(kind,force=false){
   octTone(ctx,{freq:1480,delay:.065,length:.13,wave:"triangle",gain:.14});
   octTone(ctx,{freq:1960,delay:.16,length:.27,wave:"sine",gain:.18});
   octTone(ctx,{freq:2960,delay:.16,length:.21,wave:"sine",gain:.075});
+ }else if(kind==="quote"){
+  octTone(ctx,{freq:660,length:.13,wave:"sine",gain:.14});
+  octTone(ctx,{freq:880,delay:.15,length:.15,wave:"sine",gain:.13});
  }else if(kind==="icq"){
   if(octSoundVolume===0)return;
   const buffer=await octLoadIcq(ctx);
@@ -399,7 +404,7 @@ async function octCheckAlerts(){
   const statusChanged=[...snap.history].some(id=>!octAlertBaseline.history.has(id));
   octAlertBaseline=snap;
   if(freshQuote){
-   let played=false;try{if(octSoundEnabled){await octPlaySound("icq");played=true}}catch(e){console.warn("ICQ notification",e)}
+   let played=false;try{if(octSoundEnabled){await octPlaySound("quote");played=true}}catch(e){console.warn("Quote notification",e)}
    const msg=document.getElementById("octSoundLastAlert");
    if(msg)msg.textContent="Último alerta: novo orçamento · "+new Date().toLocaleTimeString("pt-BR")+(played?"":octSoundEnabled?" · Áudio não reproduzido":" · Sons desligados");
   }
@@ -417,7 +422,7 @@ function octInitializeSound(){
  octSoundStarted=true;
  octSoundVolume=Math.min(100,Math.max(0,Number(octSafeStorage.get("oct_sound_volume")??70)));
  octSoundEnabled=octSafeStorage.get("oct_sound_enabled")!=="false";
- const unlockOnGesture=()=>{if(octSoundEnabled)octUnlockAudio().then(ctx=>octLoadIcq(ctx)).catch(e=>console.warn("Audio unlock",e))};
+ const unlockOnGesture=()=>{if(octSoundEnabled)octUnlockAudio().then(ctx=>octLoadIcq(ctx)).then(()=>window.OCTLiveChat?.onAudioReady()).catch(e=>console.warn("Audio unlock",e))};
  document.addEventListener("click",unlockOnGesture,true);
  document.addEventListener("keydown",unlockOnGesture,true);
  /* On reload, sound stays enabled but may need a user gesture to unlock the audio context. */
@@ -442,7 +447,7 @@ function octInitializeSound(){
  document.getElementById("octSoundVolume")?.addEventListener("input",e=>{
   octSoundVolume=Number(e.target.value);octSafeStorage.set("oct_sound_volume",String(octSoundVolume));octSoundUi();
  });
- for(const [id,kind] of [["octTestCash","cash"],["octTestIcq","icq"]]){
+ for(const [id,kind] of [["octTestCash","cash"],["octTestQuote","quote"],["octTestIcq","icq"]]){
   document.getElementById(id)?.addEventListener("click",async()=>{
    try{await octPlaySound(kind,true)}catch(e){window.alert(e.message)}
   });
@@ -1922,6 +1927,7 @@ async function start(){
  }
  nav();
  octInitializeSound();
+ window.OCTLiveChat?.start({client,playSound:async()=>{await octPlaySound("icq");const msg=document.getElementById("octSoundLastAlert");if(msg)msg.textContent="Último alerta: atendimento ao vivo · "+new Date().toLocaleTimeString("pt-BR");},soundEnabled:()=>octSoundEnabled,enableSound:async()=>{await octUnlockAudio();octSoundEnabled=true;octSafeStorage.set("oct_sound_enabled","true");octSoundUi();}});
  document.getElementById("hideMenu")?.addEventListener("click",()=>{
  const sidebar=document.querySelector(".sidebar");if(!sidebar)return;
  if(matchMedia("(max-width:760px)").matches){
@@ -1944,7 +1950,7 @@ async function start(){
  showPage((location.hash||"#overview").slice(1));
  }catch(e){console.error("Admin gate error",e);showGate("Unable to verify access","Please try again or sign in again.",true);}
 }
-document.getElementById("logoutBtn").addEventListener("click",async()=>{document.body.classList.add("busy");try{await client.auth.signOut();location.replace("login.html");}finally{document.body.classList.remove("busy");}});
+document.getElementById("logoutBtn").addEventListener("click",async()=>{document.body.classList.add("busy");try{window.OCTLiveChat?.stop();await client.auth.signOut();location.replace("login.html");}finally{document.body.classList.remove("busy");}});
 start();
 })();
 </script>

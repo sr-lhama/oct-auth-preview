@@ -4,7 +4,7 @@ window.showOCTLlama=async function(root,client){
  root.classList.add('oct-llama-console');root.replaceChildren();
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
  const button=(label,cls='btn secondary')=>{const b=el('button',cls,label);b.type='button';return b;};
- const head=el('div','llama-admin-head');const title=el('div');title.append(el('h3','','Conversas do Sr. Lhama'),el('p','','Acompanhe os visitantes, encaminhamentos e consumo da IA.'));const refresh=button('↻ Atualizar');head.append(title,refresh);
+ const head=el('div','llama-admin-head');const title=el('div');title.append(el('h3','','Conversas do Sr. Lhama'),el('p','','Acompanhe os visitantes, encaminhamentos e consumo da IA.'));const refresh=button('↻ Atualizar');const live=button('◉ Atendimento ao vivo','btn');live.onclick=()=>window.OCTLiveChat?.show();head.append(title,live,refresh);
  const msg=el('p','llama-admin-notice');msg.setAttribute('role','status');
  const stats=el('div','llama-admin-stats');
  const settings=el('form','llama-admin-settings');const settingTitle=el('h4','','Configuração de IA');const toggle=el('input');toggle.type='checkbox';const label=el('label','llama-admin-toggle');label.append(toggle,el('span','','Habilitar respostas inteligentes pela API OpenAI'));
@@ -16,7 +16,7 @@ window.showOCTLlama=async function(root,client){
  const names={open:'Aberta',human:'Atendimento humano',resolved:'Resolvida'};
  function notice(text,error=false){msg.textContent=text;msg.classList.toggle('error',error);}
  function metric(name,num){const box=el('div','llama-admin-stat');box.append(el('small','',name),el('strong','',String(num??'—')));return box;}
- function drawList(){list.replaceChildren();const filtered=rows.filter(r=>filter.value==='all'||r.status===filter.value);if(!filtered.length)list.append(el('p','','Nenhuma conversa nesta categoria.'));for(const row of filtered){const b=button('','llama-admin-row');b.classList.toggle('selected',selected===row.id);b.append(el('strong','','#'+row.id.slice(0,8)+' · '+row.language.toUpperCase()),el('span','llama-admin-status '+row.status,names[row.status]||row.status),el('small','',fmt.format(new Date(row.updated_at))+' · '+row.request_count+' interações'));b.onclick=()=>select(row.id);list.append(b);}}
+ function drawList(){list.replaceChildren();const filtered=rows.filter(r=>filter.value==='all'||r.status===filter.value);if(!filtered.length)list.append(el('p','','Nenhuma conversa nesta categoria.'));for(const row of filtered){const b=button('','llama-admin-row');b.classList.toggle('selected',selected===row.id);b.append(el('strong','',(row.visitor_name||('#'+row.id.slice(0,8)))+' · '+row.language.toUpperCase()),el('span','llama-admin-status '+row.status,names[row.status]||row.status),el('small','',fmt.format(new Date(row.updated_at))+' · '+row.request_count+' interações'));b.onclick=()=>select(row.id);list.append(b);}}
  async function select(id){
   selected=id;drawList();const v=++version;right.replaceChildren(el('p','','Carregando conversa…'));
   const row=rows.find(r=>r.id===id);if(!row)return;
@@ -24,18 +24,17 @@ window.showOCTLlama=async function(root,client){
   if(v!==version||!root.isConnected)return;
   if(error){right.replaceChildren(el('p','','Não foi possível consultar a conversa.'));return;}
   const top=el('div','llama-admin-detail-head');top.append(el('h4','','Conversa #'+id.slice(0,8)));
-  const status=el('select');Object.entries(names).forEach(([key,name])=>{const o=el('option','',name);o.value=key;o.selected=key===row.status;status.append(o);});
-  status.onchange=async()=>{const result=await client.from('oct_llama_conversations').update({status:status.value}).eq('id',id);if(result.error){notice('Não foi possível alterar o status.',true);status.value=row.status;return;}row.status=status.value;drawList();notice('Status atualizado.');};
-  top.append(status);
+  const launch=button(row.status==='resolved'?'Ver no chat':'Abrir atendimento ao vivo','btn');launch.onclick=()=>window.OCTLiveChat?.open(row.id);top.append(launch);
+  const details=el('div','llama-admin-profile');
+  const transcriptLabels={not_requested:'Não solicitada',pending:'Processando',sent:'Enviada',failed:'Falha no envio',rate_limited:'Limite de envio'};
+  for(const [label,value] of [['Nome',row.visitor_name],['E-mail',row.visitor_email],['Telefone',row.visitor_phone],['Avaliação',row.rating?row.rating+' / 5':'Não avaliado'],['Cópia por e-mail',transcriptLabels[row.transcript_status]||'Não solicitada'],['Status',names[row.status]||row.status]]){const block=el('div');block.append(el('small','',label),el('strong','',value||'—'));details.append(block);}
   const history=el('div','llama-admin-history');for(const m of data||[]){const item=el('div','llama-admin-message '+m.role);item.append(el('small','',(m.role==='user'?'Visitante':m.role==='staff'?'Equipe OCT':'Sr. Lhama')+' · '+fmt.format(new Date(m.created_at))),el('p','',m.content));if(m.action&&m.action!=='none')item.append(el('small','','Ação: '+m.action));history.append(item);}
-  const form=el('form','llama-admin-reply'),input=el('textarea');input.placeholder='Digite uma resposta para o visitante';input.maxLength=2500;input.required=true;input.rows=3;const send=el('button','btn','Responder no chat');send.type='submit';form.append(input,send,el('small','','A mensagem será exibida no chat original do visitante. Não envia e-mail nem altera pedidos.'));
-  form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;send.disabled=true;const {error}=await client.from('oct_llama_messages').insert({conversation_id:id,role:'staff',content:text});if(error){notice('Não foi possível enviar a resposta.',true);send.disabled=false;return;}if(row.status!=='human'){const {error}=await client.from('oct_llama_conversations').update({status:'human'}).eq('id',id);if(!error)row.status='human';}notice('Resposta registrada no chat.');await select(id);};
-  right.replaceChildren(top,history,form);history.scrollTop=history.scrollHeight;
+  right.replaceChildren(top,details,history);history.scrollTop=history.scrollHeight;
  }
  async function load(){
   refresh.disabled=true;notice('Carregando…');const now=new Date();const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
   const [c,s,d,total,human,open]=await Promise.all([
-   client.from('oct_llama_conversations').select('id,language,status,created_at,updated_at,request_count,ai_count').order('updated_at',{ascending:false}).limit(100),
+   client.from('oct_llama_conversations').select('id,language,status,created_at,updated_at,request_count,ai_count,visitor_name,visitor_email,visitor_phone,rating,transcript_status,agent_accepted_at,ended_at').order('updated_at',{ascending:false}).limit(100),
    client.from('oct_llama_settings').select('ai_enabled,daily_ai_limit').eq('id',1).single(),
    client.from('oct_llama_daily').select('requests,ai_calls').eq('day',today).maybeSingle(),
    client.from('oct_llama_conversations').select('id',{count:'exact',head:true}),
