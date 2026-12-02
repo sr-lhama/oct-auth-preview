@@ -22,6 +22,76 @@ async function sendWhatsApp(client, conversationId, text, requestId) {
  }
  return data.status;
 }
+
+function animateLauncher(root, launcher, panel) {
+ const base='https://orlandocustomtees.com/assets/images/sr-lhama-';
+ const scenes={entrance:base+'entrance-v1.webp',idle:base+'idle-v1.webp',seated:base+'seated-v1.webp'};
+ const seenKey='oct-admin-llama-entrance-v1';
+ const pausedKey='oct-admin-llama-animation-paused';
+ const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ const image=e('img','oct-live-mascot');
+ image.alt='';
+ image.decoding='async';
+ image.draggable=false;
+ const label=e('span','oct-live-mascot-label','Atendimento ao vivo');
+ const toggle=button('Ⅱ','oct-live-mascot-toggle');
+ toggle.hidden=true;
+ launcher.prepend(image,label);
+ root.insertBefore(toggle,panel);
+
+ let scene='',transition=null,seen=false,paused=false,unavailable=false;
+ const reduceMotion=()=>reduced?.matches||navigator.connection?.saveData===true;
+ try{
+  seen=sessionStorage.getItem(seenKey)==='1';
+  paused=sessionStorage.getItem(pausedKey)==='1';
+ }catch{}
+
+ function clearScene(){
+  clearTimeout(transition);
+  scene='';
+  image.onload=image.onerror=null;
+  image.removeAttribute('src');
+  delete launcher.dataset.mascot;
+  toggle.hidden=true;
+ }
+ function update(){
+  if(!panel.hidden||document.hidden||unavailable){clearScene();return;}
+  const quiet=Boolean(reduceMotion());
+  const next=paused||quiet?'seated':seen?'idle':'entrance';
+  if(quiet||launcher.dataset.mascot===next)toggle.hidden=quiet;
+  if(next===scene)return;
+  clearTimeout(transition);
+  scene=next;
+  image.onload=()=>{
+   launcher.dataset.mascot=next;
+   toggle.hidden=Boolean(reduceMotion());
+   if(next!=='entrance')return;
+   seen=true;
+   try{sessionStorage.setItem(seenKey,'1');}catch{}
+   transition=setTimeout(update,10000);
+  };
+  image.onerror=()=>{
+   if(next==='seated')unavailable=true;
+   else paused=true;
+   clearScene();
+   update();
+  };
+  const action=paused?'Retomar a animação do Sr. Lhama':'Pausar a animação do Sr. Lhama';
+  toggle.textContent=paused?'▶':'Ⅱ';
+  toggle.title=action;
+  toggle.setAttribute('aria-label',action);
+  image.src=scenes[next];
+ }
+ toggle.onclick=()=>{
+  paused=!paused;
+  try{sessionStorage.setItem(pausedKey,paused?'1':'0');}catch{}
+  update();
+ };
+ document.addEventListener('visibilitychange',update);
+ reduced?.addEventListener?.('change',update);
+ update();
+ return {update,stop(){clearScene();document.removeEventListener('visibilitychange',update);reduced?.removeEventListener?.('change',update);}};
+}
 let api=null;
 function start({client,playSound,soundEnabled,enableSound}){
  if(api)return api;
@@ -39,6 +109,7 @@ function start({client,playSound,soundEnabled,enableSound}){
  const content=e('div','oct-live-content');content.setAttribute('role','log');content.setAttribute('aria-live','polite');
  const form=e('form','oct-live-form'),input=e('textarea','oct-live-input');input.placeholder='Responda em português…';input.maxLength=2500;input.rows=2;input.setAttribute('aria-label','Resposta ao cliente');const send=e('button','oct-live-send','Enviar');send.type='submit';form.append(input,send);
  const foot=e('small','oct-live-foot','Sua resposta é traduzida para o idioma do cliente antes do envio.');thread.append(threadHead,content,form,foot);panel.append(head,bar,banner,nav,queue,thread);root.append(launcher,panel);document.body.append(root);
+ const mascot=animateLauncher(root,launcher,panel);
  let list=[],selected=null,selectedRow=null,view='queue',notified=new Map(),polling=false,pendingRefresh=false,threadReading=false,threadDirty=false,lastMessageKey='',pendingSound=false,channel=null,pollTimer=null,refreshTimer=null,sending=false,stopped=false,drafts=new Map(),sendRequests=new Map(),requestEpoch=0,playingSound=false;
  function notice(text,error=false){banner.textContent=text;banner.hidden=!text;banner.classList.toggle('error',error);}
  function pendingTotal(){return list.filter(x=>x.status==='human'&&(!x.agent_accepted_at||x.request_count>x.agent_read_count)).length}
@@ -58,8 +129,8 @@ function start({client,playSound,soundEnabled,enableSound}){
   }
  }
  function setView(next){view=next;queue.hidden=next!=='queue';thread.hidden=next!=='thread';queueTab.setAttribute('aria-pressed',String(next==='queue'));chatTab.setAttribute('aria-pressed',String(next==='thread'));if(next==='thread'&&selected)refreshThread();}
- function openPanel(next='queue'){panel.hidden=false;launcher.setAttribute('aria-expanded','true');setView(next);syncSoundButton();}
- function minimize(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus({preventScroll:true});}
+ function openPanel(next='queue'){panel.hidden=false;launcher.setAttribute('aria-expanded','true');mascot.update();setView(next);syncSoundButton();}
+ function minimize(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');mascot.update();launcher.focus({preventScroll:true});}
  launcher.onclick=()=>panel.hidden?openPanel(selected?'thread':'queue'):minimize();close.onclick=minimize;queueTab.onclick=()=>setView('queue');chatTab.onclick=()=>{if(selected)setView('thread');else if(list.length)openThread(list[0].id);else setView('queue');};
  panel.addEventListener('keydown',ev=>{if(ev.key==='Escape')minimize()});
  function updateThreadHeader(row){
@@ -167,7 +238,7 @@ function start({client,playSound,soundEnabled,enableSound}){
  document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
  window.addEventListener('pagehide',()=>{if(channel)client.removeChannel(channel)}, {once:true});
  realtime();refreshQueue();pollTimer=setInterval(refreshQueue,3000);setView('queue');syncSoundButton();
- api={open:openThread,show:()=>openPanel('queue'),refresh:refreshQueue,onAudioReady:()=>{syncSoundButton();if(pendingSound&&soundEnabled())alertSound();},stop:()=>{stopped=true;clearInterval(pollTimer);clearTimeout(refreshTimer);if(channel)client.removeChannel(channel);document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);root.remove();api=null;}};
+ api={open:openThread,show:()=>openPanel('queue'),refresh:refreshQueue,onAudioReady:()=>{syncSoundButton();if(pendingSound&&soundEnabled())alertSound();},stop:()=>{stopped=true;clearInterval(pollTimer);clearTimeout(refreshTimer);if(channel)client.removeChannel(channel);document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);mascot.stop();root.remove();api=null;}};
  return api;
 }
 window.OCTLiveChat={start,open:id=>api?.open(id),show:()=>api?.show(),refresh:()=>api?.refresh(),onAudioReady:()=>api?.onAudioReady(),stop:()=>api?.stop()};
