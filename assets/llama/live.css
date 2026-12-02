@@ -4,6 +4,16 @@
 .oct-live-agent button{font:inherit;cursor:pointer}.oct-live-agent button:disabled{opacity:.5;cursor:not-allowed}
 .oct-live-launcher{position:relative;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 7px;border:1px solid #c6e4f0;border-radius:18px;background:white;color:#102749;box-shadow:0 6px 24px #10274925;font-size:12px!important;font-weight:800!important;min-height:53px}
 .oct-live-symbol{width:50px;height:50px;object-fit:contain;flex:none}.oct-live-count{position:absolute;top:-8px;right:-7px;min-width:24px;height:24px;display:grid;place-content:center;padding:0 5px;background:#ef008b;color:#fff;border:2px solid #fff;border-radius:50%;font-size:12px;font-weight:800;box-shadow:0 3px 6px #10274922}
+.oct-live-mascot,.oct-live-mascot-label{display:none}
+.oct-live-launcher[data-mascot]{--mascot-stage:360px;display:block;width:116px;height:165px;min-height:0;padding:0;border:0;background:transparent;box-shadow:none;isolation:isolate}
+.oct-live-launcher[data-mascot=entrance]{height:225px}
+.oct-live-launcher[data-mascot] .oct-live-symbol,.oct-live-launcher[data-mascot] .oct-live-launch-label{display:none}
+.oct-live-launcher[data-mascot] .oct-live-mascot{display:block;position:absolute;width:var(--mascot-stage);max-width:none;height:auto;left:50%;bottom:23px;transform:translateX(-50%);pointer-events:none;user-select:none;filter:drop-shadow(0 4px 4px #10274930)}
+.oct-live-launcher[data-mascot] .oct-live-mascot-label{display:block;position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:5px 9px;border-radius:15px;white-space:nowrap;background:#102749;color:#fff;box-shadow:0 4px 13px #10274930;font-size:10px;line-height:1.2}
+.oct-live-launcher[data-mascot=entrance] .oct-live-mascot-label{visibility:hidden}
+.oct-live-launcher[data-mascot]:hover .oct-live-mascot-label{background:#b40068}
+.oct-live-launcher[data-mascot] .oct-live-count{top:20px;right:0}
+.oct-live-mascot-toggle{position:absolute;right:0;bottom:25px;z-index:1;width:30px;height:30px;padding:0;border:1px solid #cfe0ee;border-radius:50%;display:grid;place-items:center;background:#fff;color:#102749;font-size:12px!important;box-shadow:0 2px 7px #10274920}
 .oct-live-panel{position:absolute;right:0;bottom:66px;width:min(408px,calc(100vw - 28px));height:min(650px,calc(100dvh - 120px));z-index:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0;box-shadow:0 12px 55px #10274940;border:1px solid #cbdde8;border-radius:20px;background:#f6f9fc;color:#102749}
 .oct-live-head{display:flex;align-items:center;gap:10px;flex:none;padding:11px 13px;background:#102749;color:white}
 .oct-live-avatar{width:50px;height:50px;object-fit:contain;background:#e1f7ff;border-radius:13px}
@@ -38,6 +48,8 @@
 .oct-live-foot{padding:0 12px 10px;background:#fff;color:#587189;font-size:10px;flex:none}
 .oct-live-agent button:focus-visible,.oct-live-input:focus-visible{outline:2px solid #00a9d7;outline-offset:2px}
 @media(max-width:700px){.oct-live-agent{right:12px;bottom:14px}.oct-live-launch-label{display:none}.oct-live-launcher{padding:3px;min-height:48px}.oct-live-panel{bottom:60px;height:min(650px,calc(100dvh - 90px));width:calc(100vw - 24px)}.oct-live-input{font-size:16px}}
+@media(max-width:700px){.oct-live-launcher[data-mascot]{--mascot-stage:280px;width:90px;height:130px}.oct-live-launcher[data-mascot=entrance]{height:177px}.oct-live-launcher[data-mascot] .oct-live-mascot-label{right:0;left:auto;transform:none;padding:5px 7px;font-size:9px}.oct-live-mascot-toggle{right:-1px;width:28px;height:28px}}
+@media(max-height:440px){.oct-live-launcher[data-mascot]{--mascot-stage:232px;width:84px;height:107px}.oct-live-launcher[data-mascot=entrance]{height:151px}}
 .oct-live-file{max-width:100%;display:block;text-align:left;overflow-wrap:anywhere;background:#e7f7fc;border:1px solid #b5deea;border-radius:8px;color:#087a9c;padding:7px 9px;margin-top:7px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .oct-chat-attachment{max-width:100%;min-width:0;margin-top:7px}
 .oct-chat-image-box{width:min(250px,100%);max-width:100%;min-height:70px;border:1px solid #c5dce8;border-radius:10px;background:#f2f7fa;overflow:hidden;color:#102749}
