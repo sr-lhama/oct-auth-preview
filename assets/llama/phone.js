@@ -136,6 +136,60 @@ function renderCall(list, row, client) {
   });
 }
 
+function addIncomingMessages(root, client) {
+  const section = node("details", null, root);
+  section.className = "panel";
+  section.style.cssText = "margin:12px 0;padding:14px";
+  node("summary", "Mensagens e artes recebidas", section).style.cursor = "pointer";
+  const status = node("p", "", section);
+  status.setAttribute("role", "status");
+  const list = node("div", null, section);
+  const load = async () => {
+    list.replaceChildren();
+    status.textContent = "Carregando mensagens...";
+    try {
+      const { data, error } = await client.from("oct_phone_messages")
+        .select("received_at,sender,body,kind,attachments,pending_media")
+        .order("received_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      if (!list.isConnected) return;
+      status.textContent = data.length ? "Últimas mensagens recebidas." : "Nenhuma mensagem recebida.";
+      for (const message of data) {
+        const article = node("article", null, list);
+        article.style.cssText = "border-top:1px solid #cbd5e1;padding:10px 0;overflow-wrap:anywhere";
+        const date = new Date(message.received_at).toLocaleString("pt-BR", { timeZone: "America/New_York" });
+        node("strong", message.sender + " · " + message.kind + " · " + date, article);
+        if (message.body) node("p", message.body, article).style.whiteSpace = "pre-wrap";
+        if (message.pending_media) node("p", "Arquivo ainda indisponível.", article);
+        for (const file of message.attachments) {
+          if (file.status !== "saved") continue;
+          const line = node("div", null, article);
+          const feedback = node("span", "", line);
+          feedback.setAttribute("role", "status");
+          action("Preparar download do anexo", line, async (button) => {
+            try {
+              const { data: signed, error: signingError } = await client.storage
+                .from("oct-phone-artwork").createSignedUrl(file.path, 60, { download: true });
+              if (signingError || !signed?.signedUrl) throw signingError;
+              const link = node("a", "Baixar arquivo", line);
+              link.href = signed.signedUrl;
+              link.rel = "noopener noreferrer";
+              link.target = "_blank";
+              button.remove();
+            } catch { feedback.textContent = "Não foi possível preparar o download."; }
+          });
+        }
+      }
+    } catch {
+      status.textContent = "Não foi possível consultar as mensagens.";
+    }
+  };
+  action("Atualizar mensagens", section, load);
+  section.addEventListener("toggle", () => {
+    if (section.open) void load();
+  }, { passive: true });
+}
+
 window.showOCTPhoneAI = async function (root, client) {
   if (!root) return;
   root.replaceChildren();
@@ -144,6 +198,7 @@ window.showOCTPhoneAI = async function (root, client) {
   header.className = "kanban-header";
   node("h3", "Relatórios telefônicos", header);
   action("Atualizar", header, () => window.showOCTPhoneAI(root, client));
+  addIncomingMessages(root, client);
   const note = node("p", "Carregando relatórios...", root);
   note.setAttribute("role", "status");
 
