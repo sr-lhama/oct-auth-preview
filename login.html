@@ -177,6 +177,16 @@ if (data.user) {
     otpForm.hidden = true;
   const nextLink = document.getElementById("nextLink");
   nextLink.href = canManageOrders ? "dashboard.html" : "portal.html";
+  if (profile.role === "admin") {
+    try {
+      const chat = sessionStorage.getItem("oct-pending-chat");
+      if (chat === "queue" || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(chat || "")) {
+        const target = new URL(nextLink.href);
+        target.searchParams.set("chat", chat);
+        nextLink.href = target.href;
+      }
+    } catch {}
+  }
   nextLink.textContent = canManageOrders ? "Open Dashboard" : "Track My Orders";
   nextLink.style.display = "block";
 }
