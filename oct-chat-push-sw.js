@@ -53,13 +53,23 @@ self.addEventListener("push", event => {
     if (!test && existing.some(item => item.data?.eventId === payload.eventId)) return;
     const title = test ? "Teste de alerta do Sr. Lhama"
       : payload.kind === "request" ? "Cliente pediu atendimento" : "Nova mensagem no chat";
-    return self.registration.showNotification(title, {
-      body: test ? "Clique para abrir o atendimento." : "Orlando Custom Tees · Clique para abrir a conversa.",
-      icon: adminIcon,
-      tag,
-      renotify: true,
-      data: { conversationId: test ? "queue" : payload.conversationId, eventId: payload.eventId },
-    });
+    let displayed = false;
+    try {
+      await self.registration.showNotification(title, {
+        body: test ? "Clique para abrir o atendimento." : "Orlando Custom Tees · Clique para abrir a conversa.",
+        icon: adminIcon,
+        tag,
+        renotify: true,
+        data: { conversationId: test ? "queue" : payload.conversationId, eventId: payload.eventId },
+      });
+      displayed = true;
+    } finally {
+      if (test && uuid.test(payload.eventId)) {
+        for (const client of await dashboardWindows()) {
+          client.postMessage({ type: "oct-chat-push-test-result", eventId: payload.eventId, displayed });
+        }
+      }
+    }
   })());
 });
 

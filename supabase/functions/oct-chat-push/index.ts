@@ -21,6 +21,7 @@ const subscriptions = "oct_chat_push_subscriptions";
 const jobsTable = "oct_chat_push_jobs";
 const subject = "mailto:info@orlandocustomtees.com";
 const encoder = new TextEncoder();
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type Config = { dispatch_token: string; vapid_public_key: string | null; vapid_private_key: string | null };
 type Subscriber = { id: string; endpoint: string; p256dh: string; auth_key: string };
@@ -151,7 +152,10 @@ async function subscribe(admin: string, data: Record<string, unknown>) {
   return saved.data ? response({ ok: true }) : response({ error: "subscription_owned" }, 409);
 }
 
-async function testPush(admin: string, endpoint: string) {
+async function testPush(admin: string, endpoint: string, eventId: unknown) {
+  if (eventId !== undefined && (typeof eventId !== "string" || !uuid.test(eventId))) {
+    return response({ error: "invalid_test" }, 400);
+  }
   const cutoff = new Date(Date.now() - 15000).toISOString();
   const { data, error } = await db.from(subscriptions).update({ last_test_at: new Date().toISOString() })
     .eq("endpoint", endpoint).eq("admin_id", admin)
@@ -159,7 +163,7 @@ async function testPush(admin: string, endpoint: string) {
     .select("id,endpoint,p256dh,auth_key").maybeSingle();
   if (error) throw error;
   if (!data) return response({ error: "rate_limited" }, 429);
-  const accepted = await push(data, { kind: "test" }, await getConfig());
+  const accepted = await push(data, { kind: "test", eventId }, await getConfig());
   if (accepted) return response({ ok: true });
   await removeExpiredSubscription(data.id);
   return response({ error: "subscription_expired" }, 410);
@@ -184,7 +188,7 @@ Deno.serve(async request => {
     if (body.action === "key") return response({ publicKey: (await initializeKeys(await getConfig())).vapid_public_key });
     if (body.action === "subscribe") return await subscribe(admin, body);
     if (!endpointIsAllowed(body.endpoint)) return response({ error: "unsupported_endpoint" }, 400);
-    if (body.action === "test") return await testPush(admin, body.endpoint);
+    if (body.action === "test") return await testPush(admin, body.endpoint, body.eventId);
     if (body.action === "status") {
       const { data, error } = await db.from(subscriptions)
         .select("id").eq("endpoint", body.endpoint).eq("admin_id", admin).maybeSingle();
