@@ -157,6 +157,9 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="assets/pricing/panel.css?v=4">
 <script src="assets/pricing/panel.js?v=4"></script>
+<link rel="stylesheet" href="assets/dtf/panel.css?v=1">
+<script src="assets/dtf/engine.js?v=1"></script>
+<script src="assets/dtf/panel.js?v=1"></script>
 <link rel="stylesheet" href="assets/llama/panel.css?v=2">
 <script src="assets/llama/attachments.js?v=1"></script>
 <script src="assets/llama/translation.js?v=1"></script>
@@ -253,6 +256,7 @@ const pages=[
 {id:"paypalhistory",label:"PayPal histórico",icon:"＄"},
 {id:"team",label:"Equipe",icon:"♙"},
 {id:"artwork",label:"Aprovação de artes",icon:"✎"},
+{id:"dtf",label:"Estúdio DTF · produção",icon:"✦"},
 {id:"studiohistory",label:"Estúdio de arte",icon:"✦"},
 {id:"orders",label:"Pedidos (tabela)",icon:"▤"},
 {id:"items",label:"Itens de pedidos",icon:"▦"},
@@ -273,6 +277,7 @@ messages:["Mensagens de clientes","Conversa por solicitação do website.","Mens
 suppliers:["Fornecedores DTF","Cadastro e ajustes comerciais dos fornecedores.","Gerencie os fornecedores usando dados importados do sistema original."],
 finance:["Financeiro","Movimentações e saldo do negócio.","Entradas históricas e controle financeiro."],
 purchases:["Purchases","Original supplier orders and purchases.","Historical procurement records are shown without allowing accidental payment changes."],
+dtf:["Preparação para produção","Artes do cliente, tratamento e folhas DTF.","Acesso restrito ao administrador."],
 studiohistory:["Studio history","Original artwork versions and proof revisions.","Original metadata is available; private R2 objects require separate recovery."],
 hours:["Time tracking","Existing employee shifts and punches.","Original attendance data is preserved for payroll review."],
 paypalhistory:["PayPal history","Original PayPal invoice metadata.","Historical invoices are not treated as newly confirmed payments."],
@@ -830,7 +835,7 @@ async function octOpenOrderWorkspace(orderId){
  panel.innerHTML=octOrderWorkspaceHeader(order,qty)+
  '<h3 style="margin:23px 0 12px">Customer and order details</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px">'+info+'</div>'+
  '<h3 style="margin:23px 0 12px">Original customer artwork & mockups</h3><div id="octWorkspaceArtwork" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><p>Loading secure files...</p></div>'+
- '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn" id="octLaunchStudio">✦ Open Artwork Studio</button><button type="button" class="btn secondary" id="octReceiptNotice">Reenviar boas-vindas + cópias administrativas</button><button type="button" class="btn secondary" id="octOpenCustomerPortal">View customer portal</button></div>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn" id="octLaunchStudio">✦ Open Artwork Studio</button><button type="button" class="btn secondary" id="octPrepareDTF">Preparar DTF</button><button type="button" class="btn secondary" id="octReceiptNotice">Reenviar boas-vindas + cópias administrativas</button><button type="button" class="btn secondary" id="octOpenCustomerPortal">View customer portal</button></div>'+
  '<h3 style="margin:22px 0 10px">Internal estimate · Review before sending</h3>'+
  '<p style="font-size:12px;color:#69798c">Website prices and USPS rates are carried forward automatically. Review the destination tax rate (6.5% is a reference), shipping and artwork before saving. Nothing is sent automatically by saving.</p>'+
  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:9px 0">'+(match?.tiers||[]).map((v,i)=>'<button class="btn secondary octPriceTier" data-price="'+safe(v)+'">Catalog tier '+(i+1)+': '+dollar.format(Number(v))+'</button>').join('')+'</div>'+
@@ -1065,6 +1070,21 @@ async function octOpenOrderWorkspace(orderId){
  area.innerHTML="";
  const uploaded=quote?.file_paths||{};
  const originalUrls={};
+ const productionOrder={number:order.order_number,color:quote?.color||data.color||"",files:[]};
+ for(const side of ["front","back"]){
+  const type=side+"Artwork";
+  if(!uploaded[type])continue;
+  productionOrder.files.push({
+   type,label:side==="front"?"Arte da frente":"Arte das costas",qty,
+   width:Number(quote?.[side+"_dimensions"]?.design?.width||quote?.[side+"_dimensions"]?.width||0),
+   async getUrl(){
+    const {data:link,error}=await client.functions.invoke("oct-customer-artwork",{body:{quote_id:quote.id,file_type:type}});
+    if(error||!link?.url)throw Error("Original indisponível");
+    return link.url;
+   }
+  });
+ }
+ panel.querySelector("#octPrepareDTF").onclick=()=>window.OCTDTFStudio.open(productionOrder);
  for(const [type,path] of Object.entries(uploaded)){
   const {data:link,error:linkError}=await client.functions.invoke("oct-customer-artwork",{body:{quote_id:quote.id,file_type:type}});
   const url=!linkError?link?.url:null;
@@ -1075,6 +1095,13 @@ async function octOpenOrderWorkspace(orderId){
   if(url){
    const img=document.createElement("img");img.src=url;img.alt=label;img.style.cssText="height:160px;width:100%;object-fit:contain;background:#f3f7fa";
    card.append(img);const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open original file ↗";a.style.cssText="display:block;font-size:12px;margin-top:9px;color:#0087bd";card.append(a);
+   const index=productionOrder.files.findIndex(file=>file.type===type);
+   if(index!==-1){
+    const edit=document.createElement("button");edit.type="button";edit.className="btn secondary";edit.style.marginTop="8px";
+    edit.textContent="Tratar esta arte para DTF";
+    edit.onclick=()=>window.OCTDTFStudio.open(productionOrder,index);
+    card.append(edit);
+   }
   }else card.innerHTML+='<p style="font-size:12px">Private file not available in this session.</p>';
   area.append(card);
  }
@@ -1507,6 +1534,14 @@ async function loadReadOnlyData(pageId){
  const revision=++loadRevision;
  if(pageId==="phoneai"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTPhoneAI(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
  if(pageId==="llama"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTLlama(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
+ if(pageId==="dtf"){
+  const target=document.querySelector("#content .placeholder");
+  if(target&&profile?.role==="admin"){
+   target.className="oct-dtf-host";
+   window.OCTDTFStudio.mount(target);
+  }
+  return;
+ }
  if(pageId==="pricing"){if(profile?.role==="admin")window.showOCTPricing(document.querySelector("#content .placeholder"),client);return;}
  if(pageId==="messages"){showMessagesAdmin();return;}
  if(pageId==="catalog"||pageId==="suppliers"){showCommercialRegistry(pageId);return;}
