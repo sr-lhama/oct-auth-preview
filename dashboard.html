@@ -163,6 +163,7 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <script src="assets/llama/panel.js?v=6"></script>
 <link rel="stylesheet" href="assets/llama/live.css?v=5">
 <script src="assets/llama/live.js?v=6"></script>
+<script src="assets/llama/push.js?v=1"></script>
 <script src="assets/llama/phone.js?v=3"></script>
 
 <link rel="icon" href="/admin-icon.svg" type="image/svg+xml">
@@ -217,6 +218,14 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" id="octTestCash">Testar caixa</button><button type="button" class="btn secondary" id="octTestQuote">Testar orçamento</button><button type="button" class="btn secondary" id="octTestIcq">Testar ICQ do chat</button></div>
 <p style="font-size:11px">O navegador exige um clique para liberar áudio. A verificação ocorre a cada 5 segundos enquanto esta página estiver aberta. Em segundo plano, o navegador pode reduzir a frequência.</p>
 <p style="font-size:11px;margin-bottom:0" id="octSoundLastAlert" aria-live="polite">Último alerta: nenhum nesta sessão</p>
+<div id="octPushSettings" hidden style="margin-top:15px;padding-top:12px;border-top:1px solid #e1e7ef">
+<h3>Avisos do chat no Windows</h3>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button type="button" class="btn secondary" id="octPushToggle" aria-pressed="false">Ativar aviso do Windows</button>
+<button type="button" class="btn secondary" id="octPushTest" hidden>Testar aviso</button>
+</div>
+<p id="octPushStatus" role="status" style="margin-bottom:0">Receba avisos de atendimento mesmo com a aba fechada.</p>
+</div>
 </section>
 <main class="content" id="content" tabindex="-1"></main>
 </div>
@@ -1914,9 +1923,11 @@ function showGate(title,detail,allowLogin){
  document.getElementById("gateMessage").textContent=detail;
  document.getElementById("gateLogin").hidden=!allowLogin;
 }
+let octPushControls;
 async function start(){
  if(!client){showGate("Authentication is unavailable","The Supabase client library could not be loaded.",true);return;}
  try{
+ window.OCTChatPush?.pendingChat();
  const {data:userData,error:userErr}=await client.auth.getUser();
  if(userErr||!userData.user){showGate("Sign in required","Please sign in with your Orlando Custom Tees account to access administration.",true);return;}
  const {data:profileData,error:profileErr}=await client.from("profiles").select("full_name,role").eq("id",userData.user.id).single();
@@ -1934,6 +1945,11 @@ async function start(){
  nav();
  octInitializeSound();
  window.OCTLiveChat?.start({client,playSound:async()=>{await octPlaySound("icq");const msg=document.getElementById("octSoundLastAlert");if(msg)msg.textContent="Último alerta: atendimento ao vivo · "+new Date().toLocaleTimeString("pt-BR");},soundEnabled:()=>octSoundEnabled,enableSound:async()=>{await octUnlockAudio();octSoundEnabled=true;octSafeStorage.set("oct_sound_enabled","true");octSoundUi();}});
+ octPushControls=window.OCTChatPush?.start({
+  client,userId:currentUser.id,
+  openChat:id=>id==="queue"?window.OCTLiveChat?.show():window.OCTLiveChat?.open(id),
+  localAudioReady:()=>octSoundEnabled&&octSoundVolume>0&&octSoundContext?.state==="running",
+ });
  document.getElementById("hideMenu")?.addEventListener("click",()=>{
  const sidebar=document.querySelector(".sidebar");if(!sidebar)return;
  if(matchMedia("(max-width:760px)").matches){
@@ -1956,7 +1972,7 @@ async function start(){
  showPage((location.hash||"#overview").slice(1));
  }catch(e){console.error("Admin gate error",e);showGate("Unable to verify access","Please try again or sign in again.",true);}
 }
-document.getElementById("logoutBtn").addEventListener("click",async()=>{document.body.classList.add("busy");try{window.OCTLiveChat?.stop();window.OCTChatAttachments?.clear();await client.auth.signOut();location.replace("login.html");}finally{document.body.classList.remove("busy");}});
+document.getElementById("logoutBtn").addEventListener("click",async()=>{document.body.classList.add("busy");try{window.OCTLiveChat?.stop();window.OCTChatAttachments?.clear();await octPushControls?.stop();await client.auth.signOut();location.replace("login.html");}finally{document.body.classList.remove("busy");}});
 start();
 })();
 </script>
