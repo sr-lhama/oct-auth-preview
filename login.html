@@ -120,6 +120,10 @@
     const otpForm = document.getElementById("otpForm");
     const verifyBtn = document.getElementById("verifyBtn");
     let requestedEmail = "";
+    const productionRequested = new URLSearchParams(location.search).get("next") === "dtfproduction";
+    if (productionRequested) {
+      try { sessionStorage.setItem("oct-next-module", "dtfproduction"); } catch {}
+    }
 
     if (
       SUPABASE_URL.startsWith("YOUR_") ||
@@ -176,8 +180,14 @@ if (data.user) {
   form.hidden = true;
     otpForm.hidden = true;
   const nextLink = document.getElementById("nextLink");
+  let openProduction = productionRequested;
+  try {
+    openProduction ||= sessionStorage.getItem("oct-next-module") === "dtfproduction";
+    sessionStorage.removeItem("oct-next-module");
+  } catch {}
   nextLink.href = canManageOrders ? "dashboard.html" : "portal.html";
   if (profile.role === "admin") {
+    if (openProduction) nextLink.hash = "dtfproduction";
     try {
       const chat = sessionStorage.getItem("oct-pending-chat");
       if (chat === "queue" || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(chat || "")) {
