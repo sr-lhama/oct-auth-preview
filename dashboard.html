@@ -1452,7 +1452,8 @@ function showPage(id){
 }
 
 // Only run the exact module shipped for this dashboard release.
-const dtfModuleHash="wU5fldWaFBllXjpccha2Dwz93RyGZunvHXRP30qZ38M=";
+const dtfModuleRevision=3;
+const dtfModuleHash="yDptsnHML03EoSHvhBPpRXQW8XG6+BZVaAsTstolu1c=";
 function ensureDtfProduction(slot){
  if(slot.shadowRoot)return Promise.resolve();
  return slot.loadingDtf??=loadDtfProduction(slot).finally(()=>{slot.loadingDtf=null;});
@@ -1485,7 +1486,7 @@ async function loadDtfProduction(slot){
   return;
  }
  try{
-  const {data,error}=await client.functions.invoke("oct-production-studio",{body:{format:"module"}});
+  const {data,error}=await client.functions.invoke("oct-production-studio",{body:{format:"module",revision:dtfModuleRevision}});
   if(error)throw error;
   if(!slot.isConnected)return;
   if(typeof data?.module!=="string")throw new Error("Missing studio module");
