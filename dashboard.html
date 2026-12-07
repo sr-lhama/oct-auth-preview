@@ -179,6 +179,12 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 #content.oct-dtf-page{flex:1;width:100%;max-width:none;padding:0;background:#101923;color:#f2f7fb;overflow-wrap:normal}
 #octDtfStudio>p,#octDtfStudio>button{margin:20px clamp(16px,3vw,34px)}
 #octDtfStudio>button{margin-top:0}
+.oct-dtf-order-context{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px clamp(16px,3vw,34px);background:#15222f;border-bottom:1px solid #3a4a59}
+.oct-dtf-order-context[hidden]{display:none}
+.oct-dtf-order-context p{margin:4px 0 0;font-size:12px;color:#c1d0dc}
+.oct-dtf-artwork-action{margin-top:10px}
+.oct-dtf-artwork-status{font-size:12px;margin:7px 0 0;color:#52677c}
+.oct-dtf-artwork-status:empty{display:none}
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -1070,17 +1076,74 @@ async function octOpenOrderWorkspace(orderId){
  area.innerHTML="";
  const uploaded=quote?.file_paths||{};
  const originalUrls={};
+ let dtfTransferBusy=false;
  for(const [type,path] of Object.entries(uploaded)){
   const {data:link,error:linkError}=await client.functions.invoke("oct-customer-artwork",{body:{quote_id:quote.id,file_type:type}});
   const url=!linkError?link?.url:null;
   if(url)originalUrls[type]=url;
   const card=document.createElement("div");card.style.cssText="border:1px solid #dce7f0;border-radius:12px;padding:12px";
-  const label=type==="frontArtwork"?"Customer front artwork":"Customer back artwork";
-  card.innerHTML='<strong>'+safe(label)+'</strong><p style="font-size:11px;color:#76869a;overflow-wrap:anywhere">'+safe(path.split("/").pop())+'</p>';
+  const isFront=type==="frontArtwork";
+  const label=isFront?"Customer front artwork":"Customer back artwork";
+  const filename=path.split("/").pop();
+  card.innerHTML='<strong>'+safe(label)+'</strong><p style="font-size:11px;color:#76869a;overflow-wrap:anywhere">'+safe(filename)+'</p>';
   if(url){
    const img=document.createElement("img");img.src=url;img.alt=label;img.style.cssText="height:160px;width:100%;object-fit:contain;background:#f3f7fa";
    card.append(img);const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open original file ↗";a.style.cssText="display:block;font-size:12px;margin-top:9px;color:#0087bd";card.append(a);
   }else card.innerHTML+='<p style="font-size:12px">Private file not available in this session.</p>';
+  const mime=octDtfArtworkMime(filename);
+  if((isFront||type==="backArtwork")&&mime){
+   const side=isFront?"front":"back";
+   const sideLabel=isFront?"Frente":"Costas";
+   const button=document.createElement("button"),status=document.createElement("p");
+   button.type="button";button.className="btn oct-dtf-artwork-action";
+   button.textContent="Enviar ao Estúdio DTF";
+   button.setAttribute("aria-label","Enviar arte "+(isFront?"da frente":"das costas")+" ao Estúdio DTF");
+   status.className="oct-dtf-artwork-status";status.setAttribute("role","status");
+   button.onclick=async()=>{
+    if(dtfTransferBusy)return;
+    dtfTransferBusy=true;
+    area.querySelectorAll(".oct-dtf-artwork-action").forEach(control=>control.disabled=true);
+    status.textContent="Abrindo a arte original…";
+    try{
+     const file=await octDownloadDtfArtwork(quote.id,type,filename,mime,order.order_number,sideLabel);
+     if(!button.isConnected)return;
+     showPage("dtfproduction");
+     const slot=document.getElementById("octDtfStudio");
+     if(!slot)throw Error("Não foi possível abrir o Estúdio DTF.");
+     await ensureDtfProduction(slot);
+     if(!button.isConnected||!slot.isConnected)return;
+     const input=slot.shadowRoot?.querySelector('input.dtf-file[type="file"]');
+     if(!input)throw Error("O Estúdio DTF não carregou. Tente novamente.");
+
+     // Use the same import and validation path as the studio's local file picker.
+     const transfer=new DataTransfer();
+     transfer.items.add(file);input.files=transfer.files;
+     input.dispatchEvent(new Event("change",{bubbles:true}));
+
+     const orderContext=document.getElementById("octDtfOrderContext");
+     const dimensions=quote[side+"_dimensions"];
+     const design=dimensions?.design;
+     const matches=design&&design.position===quote[side+"_print"]&&design.product===quote.product&&design.color===quote.color;
+     const width=Number(matches?design.width:dimensions?.width);
+     const reference=[quote[side+"_print"],qty>0?qty+" peças":"",width>0?
+      "Largura solicitada "+width.toLocaleString("pt-BR",{maximumFractionDigits:2})+" in":""].filter(Boolean);
+     orderContext.querySelector("strong").textContent=(order.order_number||"Pedido")+" · "+sideLabel;
+     orderContext.querySelector("[data-dtf-order-details]").textContent=reference.join(" · ");
+     const back=orderContext.querySelector("button");
+     back.onclick=()=>octOpenOrderWorkspace(order.id);
+     orderContext.hidden=false;
+     close();
+     window.scrollTo(0,0);
+     back.focus({preventScroll:true});
+    }catch(error){
+     status.textContent=error instanceof Error?error.message:"Não foi possível abrir esta arte.";
+    }finally{
+     dtfTransferBusy=false;
+     area.querySelectorAll(".oct-dtf-artwork-action").forEach(control=>control.disabled=false);
+    }
+   };
+   card.append(button,status);
+  }
   area.append(card);
  }
  // Customer Design Studio previews remain separate from the professional approval proofs.
@@ -1371,7 +1434,8 @@ function showPage(id){
  '<section class="oct-workspace-card"><div class="kanban-header"><h3>Pipeline de pedidos</h3><div><button type="button" class="btn secondary" id="launchStudio">✦ Estúdio de Arte</button> <button type="button" class="btn" id="addEstimate">+ Criar estimate</button></div></div><div class="oct-pipeline-search"><label for="octPipelineSearch">Buscar no pipeline</label><input id="octPipelineSearch" type="search" placeholder="Nome, e-mail ou número do pedido" maxlength="254" autocomplete="off"><p id="octPipelineSearchStatus" role="status"></p></div><div id="octPipeline" class="oct-pipeline"><p>Carregando pedidos reais...</p></div></section>'+
  '<p class="footer-note">Painel conectado ao Supabase. Histórico original preservado. Pagamentos somente após verificação externa.</p>';
  }else if(id==="dtfproduction"){
- content='<section id="octDtfStudio" aria-label="Estúdio DTF"><p role="status">Carregando o Estúdio DTF…</p></section>';
+ content='<div id="octDtfOrderContext" class="oct-dtf-order-context" hidden><div><strong></strong><p data-dtf-order-details></p><p>Adicione a arte tratada à folha antes de carregar o outro lado.</p></div><button type="button" class="btn secondary">Voltar ao pedido</button></div>'+
+ '<section id="octDtfStudio" aria-label="Estúdio DTF"><p role="status">Carregando o Estúdio DTF…</p></section>';
  }else{
  const d=moduleDesc[id];
  content='<div class="section-head"><h2>'+safe(d[0])+'</h2><p>'+safe(d[1])+'</p></div>'+
@@ -1382,13 +1446,39 @@ function showPage(id){
  if(id==="overview")renderOctOverview();
  else if(inDtfStudio){
   window.scrollTo(0,0);
-  loadDtfProduction(document.getElementById("octDtfStudio"));
+  ensureDtfProduction(document.getElementById("octDtfStudio"));
  }
  else loadReadOnlyData(id);
 }
 
 // Only run the exact module shipped for this dashboard release.
 const dtfModuleHash="wU5fldWaFBllXjpccha2Dwz93RyGZunvHXRP30qZ38M=";
+function ensureDtfProduction(slot){
+ if(slot.shadowRoot)return Promise.resolve();
+ return slot.loadingDtf??=loadDtfProduction(slot).finally(()=>{slot.loadingDtf=null;});
+}
+function octDtfArtworkMime(filename){
+ switch(filename?.split(".").pop().toLowerCase()){
+  case "png":return "image/png";
+  case "jpg":
+  case "jpeg":return "image/jpeg";
+  case "webp":return "image/webp";
+ }
+}
+async function octDownloadDtfArtwork(quoteId,type,filename,mime,orderNumber,side){
+ const {data,error}=await client.functions.invoke("oct-customer-artwork",{body:{quote_id:quoteId,file_type:type}});
+ if(error||typeof data?.url!=="string")throw Error("O original está indisponível. Confira sua sessão e tente novamente.");
+ const url=new URL(data.url);
+ if(url.origin!==SUPABASE_URL||!url.pathname.startsWith("/storage/v1/object/sign/order-artworks/")){
+  throw Error("O link seguro da arte não pôde ser verificado.");
+ }
+ const result=await fetch(url,{credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal:AbortSignal.timeout(25000)});
+ if(!result.ok)throw Error("Não foi possível baixar o original. Tente novamente.");
+ const blob=await result.blob();
+ if(!blob.size)throw Error("O arquivo original está vazio.");
+ const name=filename.replace(/^[0-9a-f-]{36}-/i,"");
+ return new File([blob],[orderNumber,side,name].filter(Boolean).join("-"),{type:mime});
+}
 async function loadDtfProduction(slot){
  if(profile?.role!=="admin"){
   slot.textContent="O Estúdio DTF é reservado a administradores.";
@@ -1423,7 +1513,7 @@ async function loadDtfProduction(slot){
   retry.className="btn secondary";
   retry.type="button";
   retry.textContent="Tentar novamente";
-  retry.onclick=()=>{slot.innerHTML='<p role="status">Carregando o Estúdio DTF…</p>';loadDtfProduction(slot);};
+  retry.onclick=()=>{slot.innerHTML='<p role="status">Carregando o Estúdio DTF…</p>';ensureDtfProduction(slot);};
   slot.append(retry);
  }
 }
