@@ -175,7 +175,10 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 <meta name="apple-mobile-web-app-title" content="OCT Admin">
 <style>
 .oct-shipping-dialog{border:1px solid #d4e1ec;border-radius:16px;padding:20px;width:min(880px,calc(100% - 24px));max-height:92vh;overflow:auto;color:#25314a;background:#fff}.oct-shipping-dialog::backdrop{background:#0e1c35bd}.oct-shipping-dialog fieldset{border:1px solid #d6e5ef;border-radius:10px;padding:12px;margin:12px 0;min-width:0}.oct-shipping-dialog legend{font-weight:800;color:#087cab;font-size:13px}.oct-shipping-dialog label{font-size:12px;display:grid;gap:3px;margin:5px 0}.oct-shipping-dialog input{width:100%;min-width:0;padding:8px;border:1px solid #d2e1eb;border-radius:7px;color:#25314a}.oct-ship-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.oct-ship-metrics,.oct-ship-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.oct-ship-totals{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}.oct-ship-totals div{background:#edf7fc;padding:10px;border-radius:8px;font-size:12px}.oct-ship-totals strong{display:block;font-size:18px;color:#087cab;margin-top:3px}.oct-ship-buttons{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.oct-ship-note{font-size:12px;color:#52677c;line-height:1.45;margin:8px 0}.oct-shipping-dialog .kanban-header h3{margin:4px 0}.oct-shipping-dialog .kanban-header small{color:#087cab;font-weight:800}.oct-shipping-dialog [hidden]{display:none!important}@media(max-width:600px){.oct-ship-columns{grid-template-columns:1fr}.oct-ship-metrics{grid-template-columns:1fr 1fr}.oct-ship-totals{grid-template-columns:1fr}.oct-shipping-dialog{padding:12px}}
-.oct-dtf-frame{display:block;width:100%;height:82vh;height:82dvh;min-height:420px;border:1px solid var(--line);border-radius:16px;background:#0b121a}
+.main:has(>.content.oct-dtf-page){display:flex;flex-direction:column}
+#content.oct-dtf-page{flex:1;width:100%;max-width:none;padding:0;background:#101923;color:#f2f7fb;overflow-wrap:normal}
+#octDtfStudio>p,#octDtfStudio>button{margin:20px clamp(16px,3vw,34px)}
+#octDtfStudio>button{margin-top:0}
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -1356,6 +1359,10 @@ function showPage(id){
  if(profile?.role==="manager"||!pages.some(p=>p.id===id))id="overview";
  document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-current",b.dataset.page===id?"page":"false"));
  document.getElementById("pageTitle").textContent=pages.find(p=>p.id===id).label;
+ const workspace=document.getElementById("content");
+ const inDtfStudio=id==="dtfproduction";
+ if(inDtfStudio&&workspace.querySelector("#octDtfStudio"))return;
+ workspace.classList.toggle("oct-dtf-page",inDtfStudio);
  let content;
  if(id==="overview"){
  content='<div class="oct-head"><div><small>ORLANDO CUSTOM TEES · GESTÃO</small><h2>Seu negócio, em movimento.</h2></div><button class="btn secondary" id="refreshOverview" type="button">↻ Atualizar</button></div>'+
@@ -1370,29 +1377,39 @@ function showPage(id){
  content='<div class="section-head"><h2>'+safe(d[0])+'</h2><p>'+safe(d[1])+'</p></div>'+
  '<section class="panel placeholder"><div><div class="placeholder-icon" aria-hidden="true">◫</div><strong>Module prepared</strong><p>'+safe(d[2])+'</p><p><span class="pill pending">Awaiting secure integration</span></p></div></section>';
  }
- document.getElementById("content").innerHTML=content+'<p class="footer-note">OCT Dashboard · Development environment · Supabase management connected</p>';
+ workspace.innerHTML=content+(inDtfStudio?"":'<p class="footer-note">OCT Dashboard · Development environment · Supabase management connected</p>');
  history.replaceState(null,"","#"+id);
  if(id==="overview")renderOctOverview();
- else if(id==="dtfproduction")loadDtfProduction(document.getElementById("octDtfStudio"));
+ else if(inDtfStudio){
+  window.scrollTo(0,0);
+  loadDtfProduction(document.getElementById("octDtfStudio"));
+ }
  else loadReadOnlyData(id);
 }
 
+// Only run the exact module shipped for this dashboard release.
+const dtfModuleHash="wU5fldWaFBllXjpccha2Dwz93RyGZunvHXRP30qZ38M=";
 async function loadDtfProduction(slot){
  if(profile?.role!=="admin"){
   slot.textContent="O Estúdio DTF é reservado a administradores.";
   return;
  }
  try{
-  const {data,error}=await client.functions.invoke("oct-production-studio",{method:"POST"});
+  const {data,error}=await client.functions.invoke("oct-production-studio",{body:{format:"module"}});
   if(error)throw error;
-  if(typeof data?.document!=="string")throw new Error("Missing studio document");
   if(!slot.isConnected)return;
-  const frame=document.createElement("iframe");
-  frame.className="oct-dtf-frame";
-  frame.title="Estúdio DTF";
-  frame.setAttribute("sandbox","allow-scripts allow-downloads");
-  frame.srcdoc=data.document;
-  slot.replaceChildren(frame);
+  if(typeof data?.module!=="string")throw new Error("Missing studio module");
+  const bytes=new TextEncoder().encode(data.module);
+  const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  if(btoa(String.fromCharCode(...hash))!==dtfModuleHash)throw new Error("Unexpected studio module");
+  if(!slot.isConnected)return;
+  const url=URL.createObjectURL(new Blob([bytes],{type:"text/javascript"}));
+  try{
+   const {mount}=await import(url);
+   if(!slot.isConnected)return;
+   mount(slot);
+   slot.replaceChildren();
+  }finally{URL.revokeObjectURL(url);}
  }catch(error){
   if(!slot.isConnected)return;
   const status=document.createElement("p");
