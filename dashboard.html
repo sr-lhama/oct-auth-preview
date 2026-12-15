@@ -232,6 +232,14 @@ body.dark-mode #app #newEstimateSidebar{background:#41243b;color:#f9a8d4}
 body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45546a}body.dark-mode .oct-prod-order small{color:#b8c5d6}
 @media(max-width:1050px){.oct-prod-board{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.oct-prod-board{grid-template-columns:1fr}}
 
+
+.oct-tool-dialog{width:min(920px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:1px solid #dce4ee;border-radius:16px;padding:24px;color:#25314a;background:white}
+.oct-tool-dialog::backdrop{background:#091a35b0}.oct-tool-dialog header{display:flex;justify-content:space-between;align-items:center;gap:10px}.oct-tool-dialog h2{margin:0;font-size:23px}
+.oct-tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}.oct-tool-grid label,.oct-tool-grid small{display:block;font-size:12px;color:#52677c}
+.oct-tool-dialog input[type=number]{display:block;width:100%;min-width:0;border:1px solid #dce4ee;border-radius:8px;padding:10px;margin-top:4px;color:#25314a;background:white}.oct-tool-dialog .stats{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:16px}
+.oct-tool-dialog table{width:100%;border-collapse:collapse}.oct-tool-dialog th,.oct-tool-dialog td{padding:8px;text-align:left;border-bottom:1px solid #dce4ee}.oct-work-check{display:block;margin:9px 0}.oct-tool-dialog p{font-size:13px;line-height:1.5}
+@media print{body.oct-print-workorder>*:not(dialog.oct-tool-dialog){display:none!important}body.oct-print-workorder dialog.oct-tool-dialog{position:static!important;width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;margin:0!important;padding:0!important}body.oct-print-workorder dialog::backdrop{display:none}body.oct-print-workorder dialog button{display:none!important}}
+
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -906,6 +914,7 @@ async function octOpenOrderWorkspace(orderId){
   panel.querySelector(".oct-order-header").outerHTML=octOrderWorkspaceHeader(order,qty);
   bindHeader();
  }
+ const workButton=document.createElement("button");workButton.type="button";workButton.className="btn secondary";workButton.textContent="Ficha técnica de produção";workButton.onclick=()=>octWorkOrder(order,quote,data,product,sizes,qty);panel.querySelector(".oct-order-header").after(workButton);
  const production=panel.querySelector("#octProductionPurchases");
  const supplyMessage=panel.querySelector("#octSupplyMessage");
  const feeBox=panel.querySelector("#octFeeBox");
@@ -1735,11 +1744,55 @@ function octProductionCenter(target,rows){
  render("queue");
 }
 
+
+function octToolDialog(title,html){
+ const dialog=document.createElement("dialog");dialog.className="oct-tool-dialog";
+ dialog.innerHTML='<header><h2>'+safe(title)+'</h2><button type="button" class="btn secondary" data-close>Fechar</button></header>'+html;
+ document.body.append(dialog);dialog.querySelector("[data-close]").onclick=()=>dialog.close();dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();return dialog;
+}
+function octToolField(name,label,value="",step=".01",max=""){
+ return '<label>'+safe(label)+'<input type="number" name="'+name+'" min="0" step="'+step+'" '+(max?'max="'+max+'" ':"")+'value="'+safe(value)+'"></label>';
+}
+function octDtfCostTool(){
+ const dialog=octToolDialog("DTF Cost Calculator",'<p>Simulação em dólares e polegadas. Informe o preço confirmado do fornecedor; não altera o orçamento.</p><form class="oct-tool-grid">'+[
+ ["w","Largura da estampa (in)",4],["h","Altura da estampa (in)",4],["sw","Largura da folha (in)",22],["sh","Comprimento da folha (in)",12],["gap","Espaçamento (in)",.25],["margin","Margem de cada lado (in)",.25],["price","Preço da folha (USD)",""],["qty","Quantidade necessária",12,"1"]].map(a=>octToolField(...a)).join("")+'</form><div class="oct-tool-results" aria-live="polite"></div>');
+ const form=dialog.querySelector("form"),out=dialog.querySelector(".oct-tool-results");
+ function update(){
+  const v=Object.fromEntries([...new FormData(form)].map(([k,x])=>[k,Number(x)]));
+  if(!form.checkValidity()||!Object.values(v).every(Number.isFinite)||v.w<=0||v.h<=0||v.sw<=2*v.margin||v.sh<=2*v.margin||!Number.isSafeInteger(v.qty)||v.qty<1){out.textContent="Revise as dimensões e quantidades.";return;}
+  const W=v.sw-2*v.margin,H=v.sh-2*v.margin,fit=(w,h)=>Math.floor((W+v.gap)/(w+v.gap))*Math.floor((H+v.gap)/(h+v.gap));
+  const normal=fit(v.w,v.h),rotated=fit(v.h,v.w),n=Math.max(normal,rotated);
+  if(!n||!Number.isSafeInteger(n)){out.textContent="A estampa não cabe na folha.";return;}
+  const sheets=Math.ceil(v.qty/n),known=form.elements.price.value!=="",cost=sheets*v.price;
+  out.innerHTML='<div class="stats">'+[["Estampas por folha",n],["Folhas necessárias",sheets],["Ocupação em folha cheia",(100*n*v.w*v.h/(v.sw*v.sh)).toFixed(1)+"%"],["Custo por estampa (pedido)",known?dollar.format(cost/v.qty):"Informe preço"]].map(([l,x])=>'<div class="stat"><span>'+l+'</span><strong>'+safe(x)+'</strong></div>').join("")+'</div><p>'+ (rotated>normal?"Rotação de 90° melhora o encaixe.":"Encaixe regular sem rotação.")+' · Custo total: '+(known?dollar.format(cost):"indisponível")+'. Considera folhas inteiras, sem frete ou impostos. Encaixe retangular uniforme, não otimização mista.</p>';
+ }
+ form.oninput=update;update();
+}
+function octFinancialPlanner(){
+ const dialog=octToolDialog("Financial Planner",'<p>Projeção mensal independente do caixa real. Preencha custos e taxas confirmados. Sales tax não é receita.</p><form class="oct-tool-grid">'+[
+ ["days","Dias de venda por mês",30,"1",31],["orders","Pedidos por dia",1,"1"],["qty","Peças por pedido",12,"1"],["price","Preço por peça (USD)",22],["unit","Custo variável por peça (USD)",""],["rate","Taxa percentual (%)","",".01",100],["flat","Taxa fixa por pedido (USD)",""],["fixed","Despesas fixas mensais (USD)",""],["salary","Remuneração mensal (USD)",2000],["ads","Marketing mensal (USD)",""]].map(a=>octToolField(...a)).join("")+'</form><div class="oct-tool-results" aria-live="polite"></div>');
+ const form=dialog.querySelector("form"),out=dialog.querySelector(".oct-tool-results");
+ function update(){
+  const v=Object.fromEntries([...new FormData(form)].map(([k,x])=>[k,Number(x)]));
+  if(!form.checkValidity()||!Object.values(v).every(Number.isFinite)||v.qty<1){out.textContent="Revise os valores.";return;}
+  const orders=v.days*v.orders,sales=orders*v.qty*v.price,fixed=v.fixed+v.salary+v.ads,c=v.qty*(v.price*(1-v.rate/100)-v.unit)-v.flat,profit=orders*c-fixed;
+  const complete=[...form.querySelectorAll("input")].every(i=>i.value!=="");
+  out.innerHTML='<div class="stats">'+[["Receita projetada",dollar.format(sales)],["Peças",orders*v.qty],["Resultado operacional",complete?dollar.format(profit):"Preencha custos"],["Margem",complete&&sales>0?(profit/sales*100).toFixed(1)+"%":"—"],["Equilíbrio (pedidos)",complete?(c>0?Math.ceil(fixed/c):"Sem equilíbrio"):"—"],["Contribuição por pedido",complete?dollar.format(c):"—"]].map(([l,x])=>'<div class="stat"><span>'+l+'</span><strong>'+safe(x)+'</strong></div>').join("")+'</div><p>Simulação antes de imposto sobre lucro. Não grava lançamentos nem modifica preços.</p>';
+ }
+ form.oninput=update;update();
+}
+function octWorkOrder(order,quote,data,product,sizes,qty){
+ const fields=[["Pedido",order.order_number||order.id],["Status registrado",order.status],["Prazo",order.due_date],["Produto",product],["Cor",quote?.color||data.color],["Quantidade",qty],["Frente",quote?.front_print||data.front],["Dimensões frente",quote?.front_dimensions],["Costas",quote?.back_print||data.back],["Dimensões costas",quote?.back_dimensions],["Observações",quote?.notes||data.notes]];
+ const fmt=v=>typeof v==="object"&&v!==null?JSON.stringify(v):v;
+ const dialog=octToolDialog("Production Work Order",'<p>Ficha de bancada baseada no pedido. Conferir a arte aprovada antes de produzir. As marcações abaixo são temporárias.</p><div class="oct-tool-grid">'+fields.map(([k,v])=>'<div><small>'+safe(k)+'</small><div>'+safe(fmt(v)??"—")+'</div></div>').join("")+'</div><h3>Grade de tamanhos</h3><table class="data-table"><thead><tr><th>Tamanho</th><th>Pedido</th><th>Boas</th><th>Defeito</th></tr></thead><tbody>'+Object.entries(sizes||{}).map(([k,v])=>'<tr><td>'+safe(k)+'</td><td>'+safe(v)+'</td><td><input aria-label="Peças boas '+safe(k)+'" type="number" min="0" step="1"></td><td><input aria-label="Defeitos '+safe(k)+'" type="number" min="0" step="1"></td></tr>').join("")+'</tbody></table><h3>Checklist de bancada</h3>'+["Confirmar pagamento","Conferir aprovação da arte","Conferir camisetas e tamanhos","Conferir transfers DTF","Prensagem","Controle de qualidade","Embalagem"].map(x=>'<label class="oct-work-check"><input type="checkbox"> '+x+'</label>').join("")+'<p><button type="button" class="btn" data-print>Imprimir / salvar PDF</button></p>');
+ dialog.querySelector("[data-print]").onclick=()=>{document.body.classList.add("oct-print-workorder");try{window.print()}finally{document.body.classList.remove("oct-print-workorder")}};
+}
+
 async function loadReadOnlyData(pageId){
  const revision=++loadRevision;
  if(pageId==="phoneai"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTPhoneAI(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
  if(pageId==="llama"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTLlama(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
- if(pageId==="pricing"){if(profile?.role==="admin")window.showOCTPricing(document.querySelector("#content .placeholder"),client);return;}
+ if(pageId==="pricing"){if(profile?.role==="admin"){const slot=document.querySelector("#content .placeholder");window.showOCTPricing(slot,client);const b=document.createElement("button");b.type="button";b.className="btn secondary";b.textContent="Custo por estampa DTF";b.onclick=octDtfCostTool;slot.before(b);}return;}
  if(pageId==="messages"){showMessagesAdmin();return;}
  if(pageId==="catalog"||pageId==="suppliers"){showCommercialRegistry(pageId);return;}
  if(pageId==="finance"){showFinanceBoard();return;}
@@ -1838,7 +1891,7 @@ async function loadReadOnlyData(pageId){
   });
  }
 
- if(pageId==="production")octProductionCenter(target,rows);
+ if(pageId==="production"){octProductionCenter(target,rows);const b=document.createElement("button");b.type="button";b.className="btn secondary";b.textContent="Custo por estampa DTF";b.onclick=octDtfCostTool;target.prepend(b);}
 }
 function csvEncode(rows){
  if(!rows.length)return "";
@@ -1999,6 +2052,7 @@ async function showFinanceBoard(){
  const target=document.querySelector("#content .placeholder");if(!target)return;
  target.classList.remove("placeholder");target.style.cssText="display:block;text-align:left";
  target.innerHTML='<h3>Caixa dos pedidos</h3><div class="stats" id="financeSummary"></div><p id="financePending" role="status"></p><div id="financeCurrent">Carregando...</div><details style="margin-top:18px"><summary>Lançamentos do sistema antigo</summary><div id="financeLedger">Carregando...</div></details><p><button class="btn secondary" type="button" id="paypalTab">Consultar faturas e eventos PayPal</button></p>';
+ const planner=document.createElement("button");planner.type="button";planner.className="btn secondary";planner.textContent="Planejamento financeiro";planner.onclick=octFinancialPlanner;target.prepend(planner);
  target.querySelector("#paypalTab").onclick=()=>showPage("paypalhistory");
  const [cash,ledger,legacy]=await Promise.all([
   client.from("oct_order_cash_summary").select("*").single(),
