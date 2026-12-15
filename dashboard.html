@@ -217,6 +217,21 @@ body.dark-mode #app #newEstimateSidebar{background:#41243b;color:#f9a8d4}
 @media(min-width:761px){#app.oct-nav-compact .sidebar{width:72px;min-width:72px;padding:12px 8px}#app.oct-nav-compact .brand img{width:54px!important}#app.oct-nav-compact .brand .eyebrow,#app.oct-nav-compact .nav-label,#app.oct-nav-compact .oct-nav-group,#app.oct-nav-compact .sidebar-foot{display:none}#app.oct-nav-compact .nav-btn{justify-content:center;padding:6px}#app.oct-nav-compact .nav-btn .nav-icon{width:34px;height:34px;flex-basis:34px}}
 @media(max-width:760px){#app .content:not(.oct-dtf-page){padding:18px 14px}#app .sidebar .nav-btn{font-size:13px}}
 
+
+#app .oct-production-center{margin-bottom:20px}
+.oct-prod-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.oct-prod-head h3{font-size:21px;margin:0}.oct-prod-head p{margin:5px 0}
+.oct-prod-tabs{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+#app .oct-prod-tabs [aria-pressed="true"]{background:#eaf2ff;border-color:#2563eb;color:#1d4ed8}
+.oct-prod-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.oct-prod-board section,.oct-prod-day{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.oct-prod-board h4,.oct-prod-day h4{margin:0 0 12px;font-size:13px}
+.oct-prod-order{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;width:100%;background:#fff;color:#25314a;border:1px solid #dce4ee;border-radius:8px;padding:12px;text-align:left;margin:6px 0}
+.oct-prod-order:hover{border-color:#2563eb}.oct-prod-order small{color:#64748b}
+.oct-prod-stats .stat:nth-child(2){border-top-color:#dc2626}.oct-prod-stats .stat:nth-child(3){border-top-color:#d97706}.oct-prod-stats .stat:nth-child(4){border-top-color:#16a34a}
+body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45546a}body.dark-mode .oct-prod-order small{color:#b8c5d6}
+@media(max-width:1050px){.oct-prod-board{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.oct-prod-board{grid-template-columns:1fr}}
+
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -1684,6 +1699,42 @@ async function showEditor(page,existing){
  closeEditor();loadReadOnlyData(page);
  };
 }
+
+function octProductionCenter(target,rows){
+ const today=octOrlandoDate(), terminal=new Set(["finished","delivered","cancelled","not_converted"]);
+ const active=rows.filter(o=>["payment_confirmed","in_progress"].includes(o.status));
+ const closed=rows.filter(o=>["finished","delivered"].includes(o.status));
+ const validDate=o=>typeof o.due_date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(o.due_date);
+ const overdue=active.filter(o=>validDate(o)&&o.due_date<today);
+ const soon=active.filter(o=>validDate(o)&&o.due_date>=today&&remainingBusinessDays(o.due_date,today)<=3);
+ const noDate=active.filter(o=>!validDate(o));
+ const sorted=list=>[...list].sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+ const stageLabel=o=>OCT_STAGES.find(([key])=>key===o.status)?.[1]||(o.status==="payment_confirmed"?"Pagamento confirmado":o.status);
+ const orderButton=o=>'<button type="button" class="oct-prod-order" data-prod-id="'+safe(o.id)+'"><strong>'+safe(o.order_number||o.id)+'</strong><span>'+safe(stageLabel(o))+'</span><small>'+safe(o.due_date||"Sem prazo")+'</small></button>';
+ const listMarkup=list=>list.length?sorted(list).map(orderButton).join(""):'<p class="oct-prod-empty">Nenhum pedido.</p>';
+ const center=document.createElement("section");center.className="oct-production-center";
+ center.innerHTML='<div class="oct-prod-head"><div><h3>Production Center</h3><p>Gestão de prazos e pedidos · até 100 registros recentes</p></div><button type="button" class="btn secondary" data-prod-refresh>Atualizar</button></div>'+
+ '<div class="stats oct-prod-stats">'+[["Em produção",active.length],["Em atraso",overdue.length],["Até 3 dias úteis",soon.length],["Finalizados / entregues",closed.length]].map(([l,n])=>'<div class="stat"><span>'+l+'</span><strong>'+n+'</strong></div>').join("")+'</div>'+
+ '<div class="oct-prod-tabs" role="group" aria-label="Visualização da produção">'+[["queue","Fila"],["board","Quadro"],["schedule","Agenda"],["records","Todos os registros"]].map(([id,label])=>'<button type="button" class="btn secondary" data-prod-tab="'+id+'" aria-pressed="false">'+label+'</button>').join("")+'</div><div data-prod-view></div>';
+ const records=document.createElement("div");while(target.firstChild)records.append(target.firstChild);target.append(center,records);
+ const view=center.querySelector("[data-prod-view]");
+ function render(tab){
+  center.querySelectorAll("[data-prod-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.prodTab===tab)));
+  records.hidden=tab!=="records";view.hidden=tab==="records";
+  if(tab==="queue")view.innerHTML='<h3>Fila de produção por prazo</h3>'+listMarkup(active);
+  if(tab==="board")view.innerHTML='<div class="oct-prod-board">'+[["Pagamento confirmado",active.filter(o=>o.status==="payment_confirmed")],["Em produção",active.filter(o=>o.status==="in_progress")],["Finalizado",closed.filter(o=>o.status==="finished")],["Entregue",closed.filter(o=>o.status==="delivered")]].map(([l,items])=>'<section><h4>'+l+' · '+items.length+'</h4>'+listMarkup(items)+'</section>').join("")+'</div>';
+  if(tab==="schedule"){
+   const dates=[...new Set(active.filter(validDate).map(o=>o.due_date))].sort();
+   view.innerHTML='<h3>Agenda de vencimentos</h3>'+ (dates.length?dates.map(d=>'<section class="oct-prod-day"><h4>'+safe(d)+(d<today?" · Em atraso":"")+'</h4>'+listMarkup(active.filter(o=>o.due_date===d))+'</section>').join(""):'<p>Nenhum prazo cadastrado.</p>')+(noDate.length?'<h4>Sem prazo definido</h4>'+listMarkup(noDate):"");
+  }
+  if(tab==="records")view.innerHTML="";
+  view.querySelectorAll("[data-prod-id]").forEach(b=>b.onclick=()=>octOpenOrderWorkspace(b.dataset.prodId));
+ }
+ center.querySelectorAll("[data-prod-tab]").forEach(b=>b.onclick=()=>render(b.dataset.prodTab));
+ center.querySelector("[data-prod-refresh]").onclick=()=>showPage("production");
+ render("queue");
+}
+
 async function loadReadOnlyData(pageId){
  const revision=++loadRevision;
  if(pageId==="phoneai"){const panel=document.querySelector("#content .placeholder");if(profile?.role==="admin")window.showOCTPhoneAI(panel,client);else if(panel)panel.textContent="Acesso restrito ao administrador.";return;}
@@ -1787,6 +1838,7 @@ async function loadReadOnlyData(pageId){
   });
  }
 
+ if(pageId==="production")octProductionCenter(target,rows);
 }
 function csvEncode(rows){
  if(!rows.length)return "";
