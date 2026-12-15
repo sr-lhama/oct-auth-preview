@@ -185,6 +185,38 @@ body.dark-mode #octSoundSettings{background:#202b3a;color:#f0f4ff;border-color:#
 .oct-dtf-artwork-action{margin-top:10px}
 .oct-dtf-artwork-status{font-size:12px;margin:7px 0 0;color:#52677c}
 .oct-dtf-artwork-status:empty{display:none}
+/* OCT Admin Redesign 2.0: presentation only */
+#app .sidebar{width:238px;min-width:238px;gap:12px;padding:16px 12px;background:#fff;border-right:1px solid #e1e7ef}
+#app .sidebar .brand{padding:4px 8px 12px;border-bottom:1px solid #e8edf4}
+#app .sidebar .brand img{width:178px!important}
+#desktopNav{gap:3px}
+.oct-nav-group{font-size:10px;letter-spacing:1.2px;font-weight:750;color:#77859a;padding:12px 8px 4px;white-space:nowrap}
+#app .nav-btn{gap:10px;font-size:12px;font-weight:600;min-height:42px;padding:7px 8px;border:0;color:#334155}
+#app .nav-btn:hover{background:#f1f5fb;color:#091a35}
+#app .nav-btn[aria-current="page"]{background:#eaf2ff;color:#1d4ed8;box-shadow:inset 3px 0 #2563eb}
+#app .nav-icon{display:inline-grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:var(--icon-bg);color:var(--icon-color)}
+#app .nav-icon svg{width:22px;height:22px}
+#app .nav-label{min-width:0;overflow-wrap:anywhere}
+#app #newEstimateSidebar{color:#be185d;background:#fdf2f8;margin:6px 0}
+#app .topbar{min-height:70px;border-color:#e1e7ef}
+#app .content:not(.oct-dtf-page){max-width:none;padding:25px 28px}
+#app .section-head h2,#app .oct-head h2{font-size:25px;letter-spacing:-.55px}
+#app .stat,#app .panel{border-radius:12px;box-shadow:0 2px 8px #10274c06}
+#app .stat{position:relative;padding:18px 20px;border-top:3px solid #cbd5e1}
+#octOverviewStats .stat:nth-child(1){border-top-color:#2563eb;background:linear-gradient(145deg,#eff6ff,#fff 65%)}
+#octOverviewStats .stat:nth-child(2){border-top-color:#d97706;background:linear-gradient(145deg,#fffbeb,#fff 65%)}
+#octOverviewStats .stat:nth-child(3){border-top-color:#16a34a;background:linear-gradient(145deg,#f0fdf4,#fff 65%)}
+#octOverviewStats .stat:nth-child(4){border-top-color:#7c3aed;background:linear-gradient(145deg,#f5f3ff,#fff 65%)}
+#app .stat strong{font-variant-numeric:tabular-nums}
+#app .oct-stage{border:1px solid #dce4ee}
+body.dark-mode #app .sidebar,body.dark-mode #app .topbar,body.dark-mode #app .stat,body.dark-mode #app .panel{background:#202b3a;border-color:#39465b}
+body.dark-mode #app .nav-btn{color:#cbd5e1}
+body.dark-mode #app .nav-btn[aria-current="page"]{background:#263d61;color:#bfdbfe}
+body.dark-mode #app .nav-btn:hover{background:#29384c;color:#fff}
+body.dark-mode #app #newEstimateSidebar{background:#41243b;color:#f9a8d4}
+@media(min-width:761px){#app.oct-nav-compact .sidebar{width:72px;min-width:72px;padding:12px 8px}#app.oct-nav-compact .brand img{width:54px!important}#app.oct-nav-compact .brand .eyebrow,#app.oct-nav-compact .nav-label,#app.oct-nav-compact .oct-nav-group,#app.oct-nav-compact .sidebar-foot{display:none}#app.oct-nav-compact .nav-btn{justify-content:center;padding:6px}#app.oct-nav-compact .nav-btn .nav-icon{width:34px;height:34px;flex-basis:34px}}
+@media(max-width:760px){#app .content:not(.oct-dtf-page){padding:18px 14px}#app .sidebar .nav-btn{font-size:13px}}
+
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -1400,15 +1432,16 @@ async function renderOctOverview(){
  const studio=document.getElementById("launchStudio");
  if(studio)studio.onclick=octChooseStudioOrder;
 }
+const octNavIcons={"overview":["#2563eb","M4 19V5M4 19H20M7 15l4-5 4 3 5-7"],"inbox":["#0e7490","M3 5h18v14H3zM3 6l9 7 9-7"],"estimates":["#2563eb","M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"],"messages":["#7c3aed","M3 4h18v13H9l-6 4zM7 9h10M7 12h7"],"llama":["#db2777","M7 20V9L5 3l5 3 4-1 5-2-2 8v9zM10 12h.1M15 12h.1M11 16h3"],"phoneai":["#0891b2","M5 3h4l2 5-3 2c2 4 3 5 6 6l2-3 5 2v4c-1 5-11 0-14-4S2 4 5 3z"],"hours":["#b45309","M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 6v6l4 2"],"production":["#ea580c","M3 21V10l6 4V9l6 4V3h4l2 18zM6 17h2M12 17h2M17 17h2"],"dtfproduction":["#7c3aed","M6 3h12v5H6zM4 8h16v10h-4M8 18H4M7 13h10v8H7z"],"customers":["#0f766e","M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 21v-3c0-5 14-5 14 0v3zM17 5a3 3 0 0 1 0 6M18 14c3 0 4 2 4 5"],"catalog":["#16a34a","M8 3 3 6l2 6 3-1v10h8V11l3 1 2-6-5-3c-1 4-7 4-8 0z"],"pricing":["#db2777","M5 3h14v18H5zM8 7h8M8 12h1M12 12h1M16 12h1M8 16h1M12 16h1M16 16h1"],"suppliers":["#0369a1","M2 5h13v12H2zM15 10h4l3 4v3h-7M6 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4M18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4"],"purchases":["#b45309","M3 8h18l-2 13H5zM8 9V6a4 4 0 0 1 8 0v3"],"finance":["#15803d","M3 5h18v14H3zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],"paypalhistory":["#2563eb","M4 4h16v16H4zM8 16V8h5a3 3 0 0 1 0 6H8"],"team":["#7c3aed","M8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 21v-4c0-4 12-4 12 0v4M17 4a3 3 0 0 1 0 6M16 14q6 0 6 6"],"artwork":["#ea580c","M4 3h12v18H4zM8 8h4M8 12h4M13 17l7-9 2 2-7 9z"],"studiohistory":["#db2777","M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h5a3 3 0 0 0 3-3c0-4-4-7-9-7zM7 10h.1M10 6h.1M16 7h.1"],"orders":["#2563eb","M4 3h16v18H4zM8 7h8M8 11h8M8 15h8"],"items":["#0891b2","M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z"],"payments":["#15803d","M3 5h18v14H3zM3 10h18M7 15h4"],"migration":["#0369a1","M4 7h16l-4-4M20 7l-4 4M20 17H4l4-4M4 17l4 4"],"archive":["#64748b","M3 3h18v5H3zM5 8h14v13H5zM9 12h6"],"settings":["#64748b","M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M5 19l3-3M16 8l3-3M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"]};
+function octNavIcon(id){
+ const [color,path]=octNavIcons[id]||octNavIcons.overview;
+ return '<span class="nav-icon" aria-hidden="true" style="--icon-color:'+color+';--icon-bg:'+color+'18"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg></span>';
+}
 function nav(){
- const mark=p=>'<button type="button" class="nav-btn" data-page="'+p.id+'" '+(p.id==="overview"?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+p.icon+'</span>'+safe(p.label)+'</button>';
- const primary=["overview","inbox","estimates","messages","llama","phoneai","hours","production","dtfproduction","customers","catalog","pricing","suppliers","finance","team","settings"];
- const extra=pages.filter(p=>!primary.includes(p.id));
+ const mark=p=>'<button type="button" class="nav-btn" data-page="'+p.id+'" title="'+safe(p.label)+'" aria-label="'+safe(p.label)+'" '+(p.id==="overview"?'aria-current="page"':'')+'>'+octNavIcon(p.id)+'<span class="nav-label">'+safe(p.label)+'</span></button>';
+ const groups=[["VISÃO GERAL",["overview"]],["COMERCIAL",["inbox","estimates","orders","customers","items"]],["PRODUÇÃO",["production","artwork","dtfproduction","studiohistory","purchases"]],["PRODUTOS",["catalog","pricing","suppliers"]],["COMUNICAÇÃO",["messages","llama","phoneai"]],["GESTÃO",["finance","payments","paypalhistory","hours","team","migration","archive","settings"]]];
  const desktop=document.getElementById("desktopNav");
- desktop.innerHTML='<div style="color:#a1acbb;font-size:10px;letter-spacing:1.5px;padding:5px 12px">GESTÃO COMERCIAL</div>'+
- primary.map(id=>mark(pages.find(p=>p.id===id))).join("")+
- '<button type="button" class="nav-btn" id="newEstimateSidebar" style="color:#e32183">+ Novo estimate</button>'+
- '<details class="oct-advanced-nav" style="margin-top:7px"><summary style="font-size:11px;cursor:pointer;color:#78869b;padding:12px">Mais módulos e histórico</summary><div style="display:grid;gap:2px">'+extra.map(mark).join("")+'</div></details>';
+ desktop.innerHTML=groups.map(([label,ids])=>'<div class="oct-nav-group">'+label+'</div>'+ids.map(id=>mark(pages.find(p=>p.id===id))).join("")+(label==="COMERCIAL"?'<button type="button" class="nav-btn" id="newEstimateSidebar" title="Novo estimate" aria-label="Novo estimate">'+octNavIcon("estimates")+'<span class="nav-label">+ Novo estimate</span></button>':"")).join("");
  document.getElementById("mobileNav").innerHTML=pages.map(mark).join("");
  document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
  const create=document.getElementById("newEstimateSidebar");
@@ -2105,7 +2138,7 @@ async function start(){
  if(matchMedia("(max-width:760px)").matches){
   const open=app.classList.toggle("oct-drawer-open");document.getElementById("hideMenu").setAttribute("aria-expanded",String(open));return;
  }
- const hidden=sidebar.style.display==="none";sidebar.style.display=hidden?"flex":"none";
+ const compact=app.classList.toggle("oct-nav-compact");document.getElementById("hideMenu").setAttribute("aria-expanded",String(!compact));
  });
  document.querySelector(".oct-mobile-backdrop")?.addEventListener("click",()=>{app.classList.remove("oct-drawer-open");document.getElementById("hideMenu")?.setAttribute("aria-expanded","false")});
  document.querySelector(".oct-mobile-tools-toggle")?.addEventListener("click",e=>{const open=document.querySelector(".topbar").classList.toggle("oct-tools-open");e.currentTarget.setAttribute("aria-expanded",String(open));});
