@@ -257,6 +257,7 @@ body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45
 #app [data-new-estimate]{color:#be185d;background:#e833830a}
 @media(min-width:761px){#app.oct-nav-compact .oct-nav-category,#app.oct-nav-compact .oct-nav-chevron,#app.oct-nav-compact .oct-nav-children{display:none!important}#app.oct-nav-compact .oct-nav-toggle{justify-content:center;padding:6px}}
 
+.oct-cash-form{display:grid;grid-template-columns:minmax(110px,1fr) minmax(200px,2.5fr) repeat(2,minmax(110px,1fr)) repeat(3,minmax(85px,1fr)) auto;align-items:end;gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}.oct-cash-form label,.oct-cash-tools label{font-size:12px;font-weight:650;min-width:0}.oct-cash-form input,.oct-cash-form select,.oct-cash-tools select{display:block;width:100%;padding:10px;border:1px solid #d6dfeb;border-radius:8px;margin-top:5px;color:#15243a;background:white}.oct-cash-form strong{display:block;padding:10px 0;white-space:nowrap}.oct-cash-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:16px 0}.oct-cash-tools label{flex:1;min-width:220px}.oct-cash-note{font-size:12px;color:#64748b}.oct-cash-table{width:100%;border-collapse:collapse;font-size:13px}.oct-cash-table th,.oct-cash-table td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left}.oct-cash-table th:nth-child(n+3),.oct-cash-table td:nth-child(n+3){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.oct-cash-in{color:#16805b}.oct-cash-out{color:#b4233e}.oct-cash-order{background:none;border:0;color:#2563eb;text-align:left;padding:0;font:inherit}.oct-cash-order:hover{text-decoration:underline}@media(max-width:1400px){.oct-cash-form{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -2106,32 +2107,67 @@ async function showCommercialRegistry(type){
 }
 async function showFinanceBoard(){
  const target=document.querySelector("#content .placeholder");if(!target)return;
+ if(profile?.role!=="admin"){target.textContent="Acesso restrito ao administrador.";return}
  target.classList.remove("placeholder");target.style.cssText="display:block;text-align:left";
- target.innerHTML='<h3>Caixa dos pedidos</h3><div class="stats" id="financeSummary"></div><p id="financePending" role="status"></p><div id="financeCurrent">Carregando...</div><details style="margin-top:18px"><summary>Lançamentos do sistema antigo</summary><div id="financeLedger">Carregando...</div></details><p><button class="btn secondary" type="button" id="paypalTab">Consultar faturas e eventos PayPal</button></p>';
- const planner=document.createElement("details");planner.className="oct-integrated-work";planner.innerHTML="<summary>Planejamento financeiro · projeção mensal</summary>";target.prepend(planner);octFinancialPlanner(planner);
+ target.innerHTML='<h3>Controle de caixa</h3><div class="stats" id="financeSummary"></div><p id="financePending" role="status"></p><form id="octCashForm" class="oct-cash-form"><label>Data<input type="date" name="date" required></label><label>Detalhamento<input name="description" maxlength="250" required placeholder="Ex.: Internet, aluguel, capital de giro"></label><label>Categoria<select name="category"><option value="fixed">Despesa fixa</option><option value="daily">Despesa do dia a dia</option><option value="capital">Capital de giro</option><option value="other">Outros</option></select></label><label>Forma<select name="source"><option value="cash">Dinheiro</option><option value="zelle">Zelle</option><option value="paypal">PayPal</option><option value="bank">Banco</option><option value="card">Cartão</option><option value="other">Outro</option></select></label><label>Saída ($)<input name="expense" type="number" min="0" step=".01"></label><label>Entrada ($)<input name="income" type="number" min="0" step=".01"></label><div><small>Saldo após lançamento</small><strong data-cash-preview>—</strong></div><button type="submit" class="btn" disabled>Lançar</button></form><p id="cashMessage" role="status"></p><div class="oct-cash-tools"><label>Pedido existente<select id="cashOrder"><option value="">Selecione o pedido</option></select></label><button type="button" class="btn secondary" id="cashOpenOrder">Pagamento / compras / frete do pedido</button><button type="button" class="btn secondary" id="paypalTab">PayPal histórico</button></div><p class="oct-cash-note">Pagamentos e despesas de pedidos são registrados na ficha do pedido e aparecem automaticamente aqui. Não repita essas movimentações no lançamento geral.</p><div id="financeCurrent">Carregando…</div><details style="margin-top:18px"><summary>Lançamentos do sistema antigo (não somados)</summary><div id="financeLedger">Carregando…</div></details>';
+ const form=target.querySelector("#octCashForm"),message=target.querySelector("#cashMessage"),pending=target.querySelector("#financePending"),current=target.querySelector("#financeCurrent"),submit=form.querySelector("button");
+ form.elements.date.value=octOrlandoDate();form.elements.date.max=octOrlandoDate();
+ const methods={cash:"Dinheiro",zelle:"Zelle",paypal:"PayPal",bank:"Banco",card:"Cartão",other:"Outro",manual:"Manual"};
+ const labels={customer_payment:"Pedido",paypal_fee:"Taxa PayPal",garments:"Camisetas (S&S)",dtf:"DTF",shipping:"Frete",capital:"Capital de giro",fixed:"Despesa fixa",daily:"Despesa diária",other:"Outros"};
+ const cents=n=>Math.round(Number(n||0)*100),usd=n=>dollar.format(n/100);
+ let balance=null,busy=false;
+ function preview(){const i=cents(form.elements.income.value),e=cents(form.elements.expense.value);form.querySelector("[data-cash-preview]").textContent=balance===null?"—":usd(balance+i-e);submit.disabled=busy||balance===null;}
+ form.oninput=preview;
+ const pick=target.querySelector("#cashOrder");
+ target.querySelector("#cashOpenOrder").onclick=()=>pick.value?octOpenOrderWorkspace(pick.value):message.textContent="Selecione um pedido.";
  target.querySelector("#paypalTab").onclick=()=>showPage("paypalhistory");
- const [cash,ledger,legacy]=await Promise.all([
-  client.from("oct_order_cash_summary").select("*").single(),
-  client.from("oct_order_cash_entries").select("*").order("movement_date",{ascending:false}).order("entry_id",{ascending:false}).limit(100),
-  client.from("legacy_records").select("payload").eq("source_table","ledger").limit(500)
- ]);
- if(cash.error)target.querySelector("#financeSummary").textContent="Não foi possível carregar o saldo.";
- else{
-  const totals=cash.data;
-  target.querySelector("#financeSummary").innerHTML=[
-   ["Entradas",totals.income],["Saídas",totals.expense],[Number(totals.pending_fees)?"Saldo parcial":"Saldo dos pedidos",totals.balance]
-  ].map(([label,value])=>'<div class="stat"><span>'+safe(label)+'</span><strong>'+dollar.format(Number(value||0))+'</strong></div>').join("");
-  if(Number(totals.pending_fees))target.querySelector("#financePending").textContent="Há "+totals.pending_fees+" pagamento(s) com taxa PayPal pendente. O saldo ainda não desconta essas taxas.";
+ async function refresh(){
+  balance=null;preview();current.textContent="Carregando movimentos…";
+  const rows=[];let error=null;
+  for(let offset=0;;offset+=500){
+   const result=await client.from("oct_business_cash_entries").select("*").order("movement_date",{ascending:true}).order("entry_id",{ascending:true}).range(offset,offset+499);
+   if(!target.isConnected)return false;
+   if(result.error){error=result.error;break}
+   rows.push(...(result.data||[]));if((result.data||[]).length<500)break;
+  }
+  const cash=await client.from("oct_order_cash_summary").select("pending_fees").single();
+  if(!target.isConnected)return false;
+  if(error||cash.error){current.textContent="Não foi possível carregar o caixa completo. Nenhum saldo parcial será exibido.";return false}
+  let income=0,expense=0,running=0;
+  const priority={customer_payment:0,paypal_fee:1,garments:2,dtf:3,shipping:4};
+  rows.sort((a,b)=>a.movement_date.localeCompare(b.movement_date)||String(a.order_number||"").localeCompare(String(b.order_number||""))||(priority[a.category]??5)-(priority[b.category]??5)||a.entry_id.localeCompare(b.entry_id));
+  const lines=rows.map(v=>{
+   const n=cents(v.amount),inc=v.kind==="income";if(inc)income+=n;else expense+=n;running+=inc?n:-n;
+   const description=v.order_id?[labels[v.category]||v.category,v.order_number,methods[v.source]||v.source,v.reference].filter(Boolean).join(" · "):v.reference+" · "+(methods[v.source]||v.source);
+   return '<tr><td>'+safe(v.movement_date)+'</td><td>'+(v.order_id?'<button type="button" class="oct-cash-order" data-cash-id="'+safe(v.order_id)+'">'+safe(description)+'</button>':safe(description))+'</td><td class="oct-cash-out">'+(inc?"—":usd(n))+'</td><td class="oct-cash-in">'+(inc?usd(n):"—")+'</td><td class="'+(running<0?"oct-cash-out":"")+'">'+usd(running)+'</td></tr>';
+  }).join("");
+  balance=running;preview();
+  const fees=Number(cash.data?.pending_fees||0);
+  target.querySelector("#financeSummary").innerHTML=[["Entradas",usd(income)],["Saídas",usd(expense)],[fees?"Saldo parcial · taxas pendentes":"Saldo do caixa",usd(running)]].map(([l,v])=>'<div class="stat"><span>'+safe(l)+'</span><strong>'+safe(v)+'</strong></div>').join("");
+  pending.textContent=fees?fees+" pedido(s) com taxa PayPal pendente. Saldo ainda não representa valor líquido disponível. Confira a taxa na ficha do pedido.":"Saldo registrado: entradas menos saídas. Não representa necessariamente saldo bancário disponível.";
+  current.innerHTML='<div style="overflow-x:auto"><table class="data-table oct-cash-table"><thead><tr><th>Data</th><th>Detalhamento</th><th>Saída</th><th>Entrada</th><th>Total</th></tr></thead><tbody>'+(lines||'<tr><td colspan="5">Nenhum lançamento registrado.</td></tr>')+'</tbody></table></div>';
+  current.querySelectorAll("[data-cash-id]").forEach(b=>b.onclick=()=>octOpenOrderWorkspace(b.dataset.cashId));return true;
  }
- const labels={customer_payment:"Pagamento do cliente",paypal_fee:"Taxa PayPal",garments:"Compra de camisetas",dtf:"Compra de DTF",shipping:"Postagem USPS"};
- const methods={cash:"Dinheiro",zelle:"Zelle",paypal:"PayPal",manual:"Taxa registrada manualmente"};
- target.querySelector("#financeCurrent").innerHTML=ledger.error?'<p>Não foi possível carregar os lançamentos.</p>':
- (ledger.data||[]).map(v=>'<div class="module-item" style="margin:7px 0"><div><strong>'+safe(labels[v.category]||v.category)+'</strong><p style="font-size:12px">'+
-  safe([v.movement_date,v.order_number,methods[v.source]||v.source,v.reference].filter(Boolean).join(" · "))+'</p></div><strong>'+
-  (v.kind==="income"?"+":"−")+dollar.format(Number(v.amount))+'</strong></div>').join("")||'<p>Sem movimentações registradas.</p>';
+ form.onsubmit=async event=>{
+  event.preventDefault();if(busy||balance===null)return;
+  const f=form.elements,i=cents(f.income.value),e=cents(f.expense.value),kind=i>0?"income":"expense",category=f.category.value;
+  if(!form.checkValidity()||!f.description.value.trim()||!((i>0&&e===0)||(e>0&&i===0))||(category==="capital"&&kind!=="income")||(["fixed","daily"].includes(category)&&kind!=="expense")){message.textContent="Informe uma única entrada ou saída e a categoria correspondente.";return}
+  if(kind==="income"&&f.source.value==="paypal"){message.textContent="Recebimentos PayPal devem ser lançados pelo pedido para conciliar a taxa.";return}
+  busy=true;preview();message.textContent="Registrando…";
+  try{
+   const result=await client.from("oct_general_cash_entries").insert({movement_date:f.date.value,description:f.description.value.trim(),category,source:f.source.value,kind,amount:(i||e)/100});
+   if(result.error)throw Error(result.error.message);
+   f.description.value="";f.income.value="";f.expense.value="";message.textContent="Lançamento registrado.";await refresh();
+  }catch(error){message.textContent="Falha: "+error.message}
+  finally{busy=false;preview()}
+ };
+ await refresh();
+ const [orders,legacy]=await Promise.all([client.from("orders").select("id,order_number,status").order("created_at",{ascending:false}).limit(500),client.from("legacy_records").select("payload").eq("source_table","ledger").limit(500)]);
+ if(!target.isConnected)return;
+ if(orders.error)message.textContent="Não foi possível carregar a lista de pedidos.";
+ else for(const o of orders.data||[])pick.add(new Option(o.order_number+" · "+o.status,o.id));
  const entries=(legacy.data||[]).map(x=>x.payload||{}).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
- target.querySelector("#financeLedger").innerHTML=legacy.error?'<p>Não foi possível carregar o histórico.</p>':
- entries.map(v=>'<div class="module-item" style="margin:7px 0"><div><strong>'+safe(v.description||v.category||"Lançamento")+'</strong><p style="font-size:11px">'+safe(v.date||"")+' · '+safe(v.kind==="income"?"Recebimento":"Despesa")+'</p></div><strong>'+dollar.format(Number(v.amount||0)/100)+'</strong></div>').join("")||'<p>Sem lançamentos históricos.</p>';
+ target.querySelector("#financeLedger").innerHTML=legacy.error?"Histórico indisponível.":entries.map(v=>'<p>'+safe(v.date||"")+' · '+safe(v.description||v.category||"Lançamento")+' · '+safe(v.kind||"")+' · '+dollar.format(Number(v.amount||0)/100)+'</p>').join("")||"Sem lançamentos históricos.";
 }
 
 const originalModuleTables={
