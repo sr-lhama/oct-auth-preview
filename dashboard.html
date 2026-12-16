@@ -243,6 +243,20 @@ body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45
 
 .oct-integrated-work{border:1px solid #dce4ee;border-radius:12px;padding:14px;margin:16px 0;background:transparent}.oct-integrated-work summary{cursor:pointer;font-weight:700;padding:8px}.oct-integrated-work details{margin:10px 0;border:1px solid #dce4ee;border-radius:8px;padding:8px}.oct-tool-inline{width:100%;max-height:none;overflow:visible;border:0;padding:12px 0;background:transparent;color:inherit}.oct-work-print{display:none}
 @media print{body.oct-print-workorder>*{display:none!important}body.oct-print-workorder>.oct-work-print{display:block!important;width:100%;max-height:none;border:0;color:#000;background:#fff}body.oct-print-workorder>.oct-work-print button{display:none!important}}
+
+/* Accordion navigation */
+#app .oct-nav-section{margin:5px 0}
+#app .oct-nav-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border:0;border-radius:9px;background:transparent;color:inherit;text-align:left}
+#app .oct-nav-toggle:hover,#app .oct-nav-toggle[aria-expanded="true"]{background:#2563eb0d}
+#app .oct-nav-category{flex:1;min-width:0;font-size:11px;font-weight:750;letter-spacing:.65px}
+#app .oct-nav-chevron{flex:none;opacity:.65;transition:transform .18s ease}
+#app .oct-nav-toggle[aria-expanded="true"] .oct-nav-chevron{transform:rotate(90deg)}
+#app .oct-nav-children{margin:3px 0 8px 15px;padding-left:7px;border-left:1px solid var(--line)}
+#app .oct-nav-children[hidden]{display:none!important}
+#app .oct-nav-section-active>.oct-nav-toggle{color:#2563eb}
+#app [data-new-estimate]{color:#be185d;background:#e833830a}
+@media(min-width:761px){#app.oct-nav-compact .oct-nav-category,#app.oct-nav-compact .oct-nav-chevron,#app.oct-nav-compact .oct-nav-children{display:none!important}#app.oct-nav-compact .oct-nav-toggle{justify-content:center;padding:6px}}
+
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -1480,13 +1494,32 @@ function octNavIcon(id){
 }
 function nav(){
  const mark=p=>'<button type="button" class="nav-btn" data-page="'+p.id+'" title="'+safe(p.label)+'" aria-label="'+safe(p.label)+'" '+(p.id==="overview"?'aria-current="page"':'')+'>'+octNavIcon(p.id)+'<span class="nav-label">'+safe(p.label)+'</span></button>';
- const groups=[["VISÃO GERAL",["overview"]],["COMERCIAL",["inbox","estimates","orders","customers","items"]],["PRODUÇÃO",["production","artwork","dtfproduction","studiohistory","purchases"]],["PRODUTOS",["catalog","pricing","suppliers"]],["COMUNICAÇÃO",["messages","llama","phoneai"]],["GESTÃO",["finance","payments","paypalhistory","hours","team","migration","archive","settings"]]];
- const desktop=document.getElementById("desktopNav");
- desktop.innerHTML=groups.map(([label,ids])=>'<div class="oct-nav-group">'+label+'</div>'+ids.map(id=>mark(pages.find(p=>p.id===id))).join("")+(label==="COMERCIAL"?'<button type="button" class="nav-btn" id="newEstimateSidebar" title="Novo estimate" aria-label="Novo estimate">'+octNavIcon("estimates")+'<span class="nav-label">+ Novo estimate</span></button>':"")).join("");
- document.getElementById("mobileNav").innerHTML=pages.map(mark).join("");
+ const groups=[["COMERCIAL","inbox",["inbox","estimates","orders","customers","items"]],["PRODUÇÃO","production",["production","artwork","dtfproduction","studiohistory","purchases"]],["PRODUTOS","catalog",["catalog","pricing","suppliers"]],["COMUNICAÇÃO","messages",["messages","llama","phoneai"]],["GESTÃO","finance",["finance","payments","paypalhistory","hours","team","migration","archive","settings"]]];
+ for(const navId of ["desktopNav","mobileNav"]){
+  const host=document.getElementById(navId);if(!host)continue;
+  host.innerHTML=mark(pages.find(p=>p.id==="overview"))+groups.map(([label,icon,ids])=>'<section class="oct-nav-section"><button type="button" class="oct-nav-toggle" aria-expanded="false" title="'+label+'">'+octNavIcon(icon)+'<span class="oct-nav-category">'+label+'</span><svg class="oct-nav-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button><div class="oct-nav-children" hidden>'+ids.map(id=>mark(pages.find(p=>p.id===id))).join("")+(label==="COMERCIAL"?'<button type="button" class="nav-btn" data-new-estimate title="Novo estimate" aria-label="Novo estimate">'+octNavIcon("estimates")+'<span class="nav-label">+ Novo estimate</span></button>':"")+'</div></section>').join("");
+  host.querySelectorAll(".oct-nav-toggle").forEach(button=>button.onclick=()=>{
+   if(app.classList.contains("oct-nav-compact")){app.classList.remove("oct-nav-compact");document.getElementById("hideMenu")?.setAttribute("aria-expanded","true");}
+   const section=button.closest(".oct-nav-section"),open=button.getAttribute("aria-expanded")!=="true";
+   host.querySelectorAll(".oct-nav-section").forEach(g=>octSetNavSection(g,g===section&&open));
+  });
+  host.querySelectorAll("[data-new-estimate]").forEach(b=>b.onclick=()=>{showPage("estimates");setTimeout(()=>document.querySelector("#newEntry")?.click(),400)});
+ }
  document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
- const create=document.getElementById("newEstimateSidebar");
- if(create)create.onclick=()=>{showPage("estimates");setTimeout(()=>document.querySelector("#newEntry")?.click(),400)};
+}
+function octSetNavSection(section,open){
+ section.querySelector(".oct-nav-toggle").setAttribute("aria-expanded",String(open));
+ section.querySelector(".oct-nav-children").hidden=!open;
+}
+function octSyncNavSections(id){
+ for(const host of [document.getElementById("desktopNav"),document.getElementById("mobileNav")]){
+  if(!host)continue;
+  host.querySelectorAll(".oct-nav-section").forEach(section=>{
+   const active=!!section.querySelector('[data-page="'+id+'"]');
+   section.classList.toggle("oct-nav-section-active",active);
+   octSetNavSection(section,active);
+  });
+ }
 }
 function showPage(id){
  app.classList.remove("oct-drawer-open");
@@ -1495,6 +1528,7 @@ function showPage(id){
  document.querySelector(".oct-mobile-tools-toggle")?.setAttribute("aria-expanded","false");
  if(profile?.role==="manager"||!pages.some(p=>p.id===id))id="overview";
  document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-current",b.dataset.page===id?"page":"false"));
+ octSyncNavSections(id);
  document.getElementById("pageTitle").textContent=pages.find(p=>p.id===id).label;
  const workspace=document.getElementById("content");
  const inDtfStudio=id==="dtfproduction";
