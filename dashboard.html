@@ -917,14 +917,19 @@ async function octOpenOrderWorkspace(orderId){
   panel.querySelector(".oct-order-header").outerHTML=octOrderWorkspaceHeader(order,qty);
   bindHeader();
  }
- const workArea=document.createElement("details");workArea.className="oct-integrated-work";workArea.innerHTML='<summary>Produção · ficha técnica, conferência e previsão DTF</summary><div data-work-sheet></div><div data-work-cost></div><p data-work-total role="status"></p><button type="button" class="btn secondary" data-work-studio>Estúdio DTF · abrir arte do pedido</button>';
+ const workArea=document.createElement("details");workArea.className="oct-integrated-work";workArea.innerHTML='<summary>Produção · ficha técnica, conferência e previsão DTF</summary><div data-work-sheet></div><div data-work-cost></div><p data-work-total role="status"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" data-work-studio="front">Estúdio DTF · Frente</button><button type="button" class="btn secondary" data-work-studio="back">Estúdio DTF · Costas</button><button type="button" class="btn secondary" data-work-dtf-empty>Abrir Estúdio DTF</button></div><p data-work-dtf-status role="status"></p>';
  panel.querySelector("#octProductionPurchases").before(workArea);
  octWorkOrder(order,quote,data,product,sizes,qty,workArea.querySelector("[data-work-sheet]"));
  const costSlot=workArea.querySelector("[data-work-cost]"),costTotal=workArea.querySelector("[data-work-total]");
  const projections=[null,null];
  const updateProjected=()=>{const values=projections.filter(x=>x!==null);costTotal.textContent=values.length?"Previsão DTF informada: "+dollar.format(values.reduce((a,b)=>a+b,0))+" · não registrada no caixa.":"Previsão DTF: informe os custos das posições utilizadas."};
  ["Frente","Costas"].forEach((label,i)=>{const section=document.createElement("details");section.innerHTML="<summary>"+label+" · estimar custo DTF</summary>";costSlot.append(section);octDtfCostTool(section,qty,value=>{projections[i]=value;updateProjected()})});
- workArea.querySelector("[data-work-studio]").onclick=()=>panel.querySelector("#octLaunchStudio")?.click();
+ workArea.querySelectorAll("[data-work-studio]").forEach(control=>control.onclick=()=>{
+  const source=panel.querySelector('.oct-dtf-artwork-action[data-dtf-side="'+control.dataset.workStudio+'"]');
+  if(source&&!source.disabled){workArea.querySelector("[data-work-dtf-status]").textContent="";source.click();}
+  else workArea.querySelector("[data-work-dtf-status]").textContent="Arte original indisponível para esta posição ou transferência em andamento. Confira os arquivos do pedido.";
+ });
+ workArea.querySelector("[data-work-dtf-empty]").onclick=()=>{showPage("dtfproduction");close();};
 
  const production=panel.querySelector("#octProductionPurchases");
  const supplyMessage=panel.querySelector("#octSupplyMessage");
@@ -1164,6 +1169,7 @@ async function octOpenOrderWorkspace(orderId){
    const button=document.createElement("button"),status=document.createElement("p");
    button.type="button";button.className="btn oct-dtf-artwork-action";
    button.textContent="Enviar ao Estúdio DTF";
+   button.dataset.dtfSide=side;
    button.setAttribute("aria-label","Enviar arte "+(isFront?"da frente":"das costas")+" ao Estúdio DTF");
    status.className="oct-dtf-artwork-status";status.setAttribute("role","status");
    button.onclick=async()=>{
