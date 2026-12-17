@@ -258,6 +258,7 @@ body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45
 @media(min-width:761px){#app.oct-nav-compact .oct-nav-category,#app.oct-nav-compact .oct-nav-chevron,#app.oct-nav-compact .oct-nav-children{display:none!important}#app.oct-nav-compact .oct-nav-toggle{justify-content:center;padding:6px}}
 
 .oct-cash-form{display:grid;grid-template-columns:minmax(110px,1fr) minmax(200px,2.5fr) repeat(2,minmax(110px,1fr)) repeat(3,minmax(85px,1fr)) auto;align-items:end;gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}.oct-cash-form label,.oct-cash-tools label{font-size:12px;font-weight:650;min-width:0}.oct-cash-form input,.oct-cash-form select,.oct-cash-tools select{display:block;width:100%;padding:10px;border:1px solid #d6dfeb;border-radius:8px;margin-top:5px;color:#15243a;background:white}.oct-cash-form strong{display:block;padding:10px 0;white-space:nowrap}.oct-cash-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:16px 0}.oct-cash-tools label{flex:1;min-width:220px}.oct-cash-note{font-size:12px;color:#64748b}.oct-cash-table{width:100%;border-collapse:collapse;font-size:13px}.oct-cash-table th,.oct-cash-table td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left}.oct-cash-table th:nth-child(n+3),.oct-cash-table td:nth-child(n+3){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.oct-cash-in{color:#16805b}.oct-cash-out{color:#b4233e}.oct-cash-order{background:none;border:0;color:#2563eb;text-align:left;padding:0;font:inherit}.oct-cash-order:hover{text-decoration:underline}@media(max-width:1400px){.oct-cash-form{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+#app #endShift{border:1px solid #dc2626;color:#b91c1c;background:transparent;white-space:nowrap}#app #endShift:hover{background:#dc26260d}#app #endShift[hidden],#app.oct-manager #endShift{display:none!important}body.dark-mode #app #endShift{color:#fca5a5;border-color:#ef4444}
 </style></head>
 <body>
 <section id="gate" aria-live="polite"><div class="gate-card">
@@ -282,6 +283,7 @@ body.dark-mode .oct-prod-order{background:#263447;color:#e2e8f0;border-color:#45
 <button type="button" class="btn secondary oct-mobile-tools-toggle" aria-label="Mais ações" aria-expanded="false">⋯</button>
 <div class="header-clock"><div><span>Jornada encerrada</span><strong>00:00:00</strong></div><span class="journey-label">Sem jornada</span></div>
 <div class="topbar-actions">
+<button type="button" class="btn secondary" id="endShift" hidden>Encerrar jornada</button>
 <button type="button" class="btn" id="startShift">Iniciar jornada</button>
 <a href="#hours" id="workHoursNav">Minhas horas e tickets</a>
 <a href="#estimates" id="newEstimateNav">New estimate</a>
@@ -383,6 +385,7 @@ function updateOctClock(){
  const digits=document.querySelector(".header-clock strong");
  const badge=document.querySelector(".journey-label");
  const button=document.querySelector("#startShift");
+ const end=document.querySelector("#endShift");if(end)end.hidden=!octActiveShift;
  if(!digits||!button)return;
  if(!octActiveShift){
   digits.textContent="00:00:00";
@@ -406,13 +409,19 @@ async function fetchOctClock(){
  if(error){console.error("Cannot read clock",error);return}
  octActiveShift=data;updateOctClock();
 }
+let octClockBusy=false;
 async function octClockAction(action){
- const btn=document.querySelector("#startShift");if(btn)btn.disabled=true;
- const {data,error}=await client.rpc("oct_clock_action",{p_action:action});
- if(btn)btn.disabled=false;
- if(error){window.alert("Não foi possível registrar a jornada: "+error.message);return}
- octActiveShift=data.ended_at?null:data;updateOctClock();
- if(location.hash==="#hours")showPage("hours");
+ if(octClockBusy)return;
+ octClockBusy=true;
+ const buttons=[...document.querySelectorAll("#startShift,#endShift,#shiftIn,#shiftPause,#shiftResume,#shiftOut")];
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  const {data,error}=await client.rpc("oct_clock_action",{p_action:action});
+  if(error||!data)throw Error(error?.message||"Resposta indisponível.");
+  octActiveShift=data.ended_at?null:data;updateOctClock();
+  if(location.hash==="#hours")showPage("hours");
+ }catch(error){window.alert("Não foi possível registrar a jornada: "+error.message);}
+ finally{octClockBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
 
 /* Quotes and orders use distinct synthesized chimes; ICQ is reserved for live chat. */
@@ -2342,6 +2351,7 @@ async function start(){
  document.querySelector(".oct-mobile-tools-toggle")?.addEventListener("click",e=>{const open=document.querySelector(".topbar").classList.toggle("oct-tools-open");e.currentTarget.setAttribute("aria-expanded",String(open));});
  document.getElementById("darkModeToggle")?.addEventListener("click",()=>document.body.classList.toggle("dark-mode"));
  document.getElementById("startShift")?.addEventListener("click",()=>octClockAction(octActiveShift?(octActiveShift.break_started_at?"resume":"pause"):"in"));
+ document.getElementById("endShift")?.addEventListener("click",()=>{if(octActiveShift&&window.confirm("Deseja encerrar a jornada de trabalho?"))octClockAction("out");});
  fetchOctClock();
  if(octTicker)clearInterval(octTicker);
  octTicker=setInterval(updateOctClock,1000);
